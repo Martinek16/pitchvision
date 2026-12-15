@@ -1,0 +1,1837 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PitchVision — Tactical Match Analytics</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #0c0d0f;
+      --surface: #131417;
+      --surface-2: #1a1c20;
+      --hairline: rgba(255, 255, 255, 0.07);
+      --hairline-strong: rgba(255, 255, 255, 0.14);
+
+      --text-primary: #ececee;
+      --text-secondary: #9c9ca6;
+      --text-muted: #64646d;
+
+      --btn-primary: #ececee;
+      --btn-primary-hover: #ffffff;
+      --btn-primary-ink: #0c0d0f;
+
+      --accent: #a3d977;
+      --team-home: #5fa8e8;
+      --team-away: #e8786d;
+      --team-gk: #d8c46a;
+      --team-ref: #9a9aa2;
+      --status-done: #6cc08b;
+      --status-err: #e8786d;
+
+      --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+      --ease: cubic-bezier(0.2, 0.6, 0.2, 1);
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      height: 100%;
+      background: var(--bg);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      font-size: 13px;
+      line-height: 1.4;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    body {
+      height: 100vh;
+      display: grid;
+      grid-template-rows: 48px minmax(0, 1fr) 32px;
+      overflow: hidden;
+    }
+
+    .mono {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Top bar — quiet desktop tool header */
+    header.topbar {
+      height: 48px;
+      padding: 0 16px;
+      border-bottom: 1px solid var(--hairline);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      background: var(--bg);
+    }
+
+    .brand-group {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--text-primary);
+      user-select: none;
+      flex-shrink: 0;
+    }
+
+    .brand-mark {
+      width: 14px;
+      height: 14px;
+      color: var(--text-secondary);
+      flex-shrink: 0;
+    }
+
+    .brand-name {
+      font-size: 14px;
+      font-weight: 500;
+      letter-spacing: -0.01em;
+    }
+
+    .clip-divider {
+      color: var(--hairline-strong);
+      display: none;
+    }
+
+    .clip-name {
+      font-size: 12px;
+      color: var(--text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 280px;
+      display: none;
+    }
+
+    .brand-group.has-clip .clip-divider,
+    .brand-group.has-clip .clip-name {
+      display: inline;
+    }
+
+    .nav-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    .nav-btn {
+      height: 30px;
+      padding: 0 12px;
+      border-radius: 6px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-secondary);
+      font-family: var(--font-sans);
+      font-size: 12.5px;
+      font-weight: 500;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+      user-select: none;
+      transition: background-color 120ms var(--ease), border-color 120ms var(--ease), color 120ms var(--ease), opacity 120ms var(--ease);
+    }
+
+    .nav-btn:hover:not(:disabled) {
+      background: var(--surface-2);
+      color: var(--text-primary);
+    }
+
+    .nav-btn:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    .nav-btn:disabled {
+      opacity: 0.35;
+      cursor: not-allowed;
+    }
+
+    .nav-btn.active {
+      background: var(--surface-2);
+      border-color: var(--hairline-strong);
+      color: var(--text-primary);
+    }
+
+    .nav-btn.primary {
+      background: var(--btn-primary);
+      color: var(--btn-primary-ink);
+      margin-left: 4px;
+    }
+
+    .nav-btn.primary:hover:not(:disabled) {
+      background: var(--btn-primary-hover);
+      color: var(--btn-primary-ink);
+    }
+
+    .nav-btn.primary:disabled {
+      background: var(--surface-2);
+      color: var(--text-muted);
+      opacity: 1;
+    }
+
+    .nav-icon {
+      width: 14px;
+      height: 14px;
+      flex-shrink: 0;
+    }
+
+    .nav-meta {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 11px;
+      color: var(--accent);
+    }
+
+    .nav-btn.done .nav-check {
+      display: inline-block;
+      color: var(--status-done);
+    }
+
+    .nav-check {
+      width: 13px;
+      height: 13px;
+      display: none;
+      flex-shrink: 0;
+    }
+
+    input[type="file"] {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    /* Main workspace */
+    main.workspace {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) clamp(440px, 35vw, 560px);
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    /* Video stage — tight margins, top-aligned like YouTube */
+    section.stage {
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-start;
+      min-width: 0;
+      min-height: 0;
+      overflow-y: auto;
+    }
+
+    .player {
+      width: 100%;
+      border-radius: 10px;
+      overflow: hidden;
+      background: #000;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .player:fullscreen {
+      border-radius: 0;
+      justify-content: center;
+      background: #000;
+    }
+
+    .video-wrap {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      background: #000;
+      overflow: hidden;
+    }
+
+    .player:fullscreen .video-wrap {
+      flex: 1;
+      aspect-ratio: auto;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .video-wrap[data-empty="true"] {
+      background: var(--surface);
+    }
+
+    .video-wrap video {
+      width: 100%;
+      height: 100%;
+      display: block;
+      object-fit: contain;
+      background: #000;
+      cursor: pointer;
+    }
+
+    .video-wrap[data-empty="true"] video {
+      display: none;
+    }
+
+    canvas#arCanvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 10;
+    }
+
+    canvas#arCanvas.calibrating {
+      pointer-events: auto;
+      cursor: crosshair;
+    }
+
+    /* Dropzone */
+    .dropzone {
+      position: absolute;
+      inset: 0;
+      border-radius: 10px;
+      border: 1px dashed var(--hairline-strong);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 20px;
+      text-align: center;
+      cursor: pointer;
+      background: var(--surface);
+      transition: background-color 120ms var(--ease), border-color 120ms var(--ease);
+    }
+
+    .video-wrap[data-empty="false"] .dropzone {
+      display: none;
+    }
+
+    .dropzone:hover,
+    .dropzone.drag-over {
+      background: var(--surface-2);
+      border-color: var(--accent);
+    }
+
+    .dropzone:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: -2px;
+    }
+
+    .dropzone-icon {
+      width: 18px;
+      height: 18px;
+      color: var(--text-secondary);
+      margin-bottom: 4px;
+    }
+
+    .dropzone-title {
+      font-size: 13.5px;
+      font-weight: 500;
+      color: var(--text-primary);
+    }
+
+    .dropzone-sub {
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    /* Calibration overlay bar */
+    .calib-banner {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      right: 10px;
+      z-index: 15;
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 6px 10px;
+      border-radius: 6px;
+      background: rgba(12, 13, 15, 0.86);
+      border: 1px solid var(--hairline-strong);
+      font-size: 12px;
+      color: var(--text-primary);
+    }
+
+    .calib-banner.visible {
+      display: flex;
+    }
+
+    .calib-cancel {
+      background: transparent;
+      border: none;
+      color: var(--text-secondary);
+      font-family: var(--font-sans);
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      padding: 2px 6px;
+      border-radius: 4px;
+      transition: color 120ms var(--ease), background-color 120ms var(--ease);
+    }
+
+    .calib-cancel:hover {
+      color: var(--text-primary);
+      background: rgba(255, 255, 255, 0.08);
+    }
+
+    /* Custom video control bar */
+    .player-bar {
+      background: var(--surface);
+      border-top: 1px solid var(--hairline);
+      padding: 6px 12px 8px;
+      display: none;
+      flex-direction: column;
+      gap: 6px;
+      user-select: none;
+    }
+
+    .player[data-loaded="true"] .player-bar {
+      display: flex;
+    }
+
+    .seek-wrap {
+      position: relative;
+      height: 14px;
+      display: flex;
+      align-items: center;
+      cursor: pointer;
+    }
+
+    .seek-track {
+      position: relative;
+      width: 100%;
+      height: 3px;
+      border-radius: 99px;
+      background: rgba(255, 255, 255, 0.12);
+      overflow: hidden;
+    }
+
+    .seek-wrap:hover .seek-track {
+      height: 5px;
+    }
+
+    .seek-fill {
+      position: absolute;
+      top: 0;
+      left: 0;
+      bottom: 0;
+      width: 0%;
+      background: var(--text-primary);
+      border-radius: 99px;
+    }
+
+    .controls-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .controls-left,
+    .controls-right {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .ctrl-btn {
+      width: 28px;
+      height: 28px;
+      border-radius: 6px;
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: background-color 120ms var(--ease), color 120ms var(--ease);
+    }
+
+    .ctrl-btn:hover {
+      background: var(--surface-2);
+      color: var(--text-primary);
+    }
+
+    .ctrl-btn:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 1px;
+    }
+
+    .ctrl-btn svg {
+      width: 15px;
+      height: 15px;
+    }
+
+    .ctrl-rate {
+      width: auto;
+      padding: 0 7px;
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 11px;
+      font-weight: 500;
+    }
+
+    .time-readout {
+      font-size: 11.5px;
+      color: var(--text-secondary);
+      margin-left: 6px;
+      white-space: nowrap;
+    }
+
+    .time-sep {
+      color: var(--text-muted);
+      margin: 0 3px;
+    }
+
+    .volume-group {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    input.vol-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 60px;
+      height: 3px;
+      border-radius: 99px;
+      background: rgba(255, 255, 255, 0.16);
+      outline: none;
+      cursor: pointer;
+    }
+
+    input.vol-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--text-primary);
+      cursor: pointer;
+    }
+
+    input.vol-slider::-moz-range-thumb {
+      width: 10px;
+      height: 10px;
+      border: none;
+      border-radius: 50%;
+      background: var(--text-primary);
+      cursor: pointer;
+    }
+
+    /* Right tactical panel — larger pitch, tighter spacing */
+    aside.panel {
+      border-left: 1px solid var(--hairline);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      overflow-y: auto;
+      min-height: 0;
+    }
+
+    .panel-section {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .panel-section + .panel-section {
+      padding-top: 16px;
+      border-top: 1px solid var(--hairline);
+    }
+
+    .section-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .section-title {
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--text-primary);
+    }
+
+    .section-meta {
+      font-size: 11.5px;
+      color: var(--text-muted);
+    }
+
+    canvas#radarCanvas {
+      width: 100%;
+      aspect-ratio: 113 / 76;
+      border-radius: 10px;
+      display: block;
+      background: #17251c;
+    }
+
+    /* Legend */
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 14px;
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    .dot.home { background: var(--team-home); }
+    .dot.away { background: var(--team-away); }
+    .dot.gk { background: var(--team-gk); }
+    .dot.ball { background: #f5f5f5; box-shadow: inset 0 0 0 1px rgba(12, 13, 15, 0.6); }
+
+    /* Live stats definition list */
+    dl.stats-list {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .stat-row {
+      height: 30px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      border-bottom: 1px solid var(--hairline);
+    }
+
+    .stat-row:last-child {
+      border-bottom: none;
+    }
+
+    .stat-row dt {
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+
+    .stat-row dd {
+      font-size: 12px;
+      color: var(--text-primary);
+      text-align: right;
+    }
+
+    .stat-home { color: var(--team-home); }
+    .stat-away { color: var(--team-away); }
+    .stat-sep { color: var(--text-muted); margin: 0 4px; }
+
+    /* Run info */
+    .run-info {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .run-info-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .run-info-val {
+      color: var(--text-secondary);
+    }
+
+    /* Status bar */
+    footer.statusbar {
+      height: 32px;
+      padding: 0 16px;
+      border-top: 1px solid var(--hairline);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      font-size: 12px;
+      background: var(--bg);
+    }
+
+    .status-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .status-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--text-muted);
+      flex-shrink: 0;
+      transition: background-color 120ms var(--ease);
+    }
+
+    .status-dot.working { background: var(--accent); }
+    .status-dot.done { background: var(--status-done); }
+    .status-dot.error { background: var(--status-err); }
+
+    #statusText {
+      color: var(--text-secondary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    #telemetryText {
+      color: var(--text-muted);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    /* Responsive stack below 1080px */
+    @media (max-width: 1080px) {
+      body {
+        height: auto;
+        min-height: 100vh;
+        grid-template-rows: 48px auto 32px;
+        overflow: auto;
+      }
+
+      main.workspace {
+        grid-template-columns: 1fr;
+        overflow: visible;
+      }
+
+      aside.panel {
+        border-left: none;
+        border-top: 1px solid var(--hairline);
+        overflow: visible;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand-group" id="brandGroup">
+      <div class="brand">
+        <svg class="brand-mark" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+          <rect x="1.5" y="2.5" width="13" height="11" rx="2" />
+          <line x1="8" y1="2.5" x2="8" y2="13.5" />
+        </svg>
+        <span class="brand-name">PitchVision</span>
+      </div>
+      <span class="clip-divider">/</span>
+      <span class="clip-name" id="clipName"></span>
+    </div>
+
+    <div class="nav-actions" role="group" aria-label="Match actions">
+      <label class="nav-btn" id="clipStep">
+        <svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M8 10.5V3" />
+          <polyline points="5 6 8 3 11 6" />
+          <path d="M3 11.5v1a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1v-1" />
+        </svg>
+        <span>Open clip</span>
+        <input type="file" id="fileInput" accept="video/mp4,video/quicktime" />
+      </label>
+
+      <button type="button" id="calibBtn" class="nav-btn" disabled>
+        <svg class="nav-check" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polyline points="3.5 8.5 6.5 11.5 12.5 5" />
+        </svg>
+        <span>Calibrate</span>
+        <span class="nav-meta" id="calibProgress" style="display:none;">0/4</span>
+      </button>
+
+      <button type="button" id="analyzeBtn" class="nav-btn primary" disabled>
+        <span>Analyze</span>
+      </button>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <section class="stage" aria-label="Match video">
+      <div class="player" id="player" data-loaded="false">
+        <div class="video-wrap" id="videoWrap" data-empty="true">
+          <div class="calib-banner" id="calibBanner" role="status">
+            <span id="calibBannerText">Click corner 1 of 4 · top-left</span>
+            <button type="button" class="calib-cancel" id="calibCancelBtn">Cancel</button>
+          </div>
+
+          <div class="dropzone" id="dropzone" tabindex="0" role="button" aria-label="Upload match clip">
+            <svg class="dropzone-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 16V4" />
+              <polyline points="7 9 12 4 17 9" />
+              <path d="M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
+            </svg>
+            <div class="dropzone-title">Drop a match clip</div>
+            <div class="dropzone-sub">MP4 or MOV, broadcast or tactical camera</div>
+          </div>
+
+          <video id="video" playsinline></video>
+          <canvas id="arCanvas"></canvas>
+        </div>
+
+        <div class="player-bar" id="playerBar">
+          <div class="seek-wrap" id="seekWrap" role="slider" aria-label="Video timeline" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" tabindex="0">
+            <div class="seek-track">
+              <div class="seek-fill" id="seekFill"></div>
+            </div>
+          </div>
+
+          <div class="controls-row">
+            <div class="controls-left">
+              <button type="button" class="ctrl-btn" id="playBtn" title="Play / Pause (Space)" aria-label="Play">
+                <svg id="playIcon" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                  <path d="M4.2 2.8a.6.6 0 0 1 .9-.52l8.2 4.92a.6.6 0 0 1 0 1.04l-8.2 4.92a.6.6 0 0 1-.9-.52V2.8Z" />
+                </svg>
+                <svg id="pauseIcon" viewBox="0 0 16 16" fill="currentColor" style="display:none;" aria-hidden="true">
+                  <rect x="3.5" y="2.8" width="3" height="10.4" rx="0.8" />
+                  <rect x="9.5" y="2.8" width="3" height="10.4" rx="0.8" />
+                </svg>
+              </button>
+
+              <button type="button" class="ctrl-btn" id="stopBtn" title="Stop" aria-label="Stop">
+                <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                  <rect x="3.8" y="3.8" width="8.4" height="8.4" rx="1.2" />
+                </svg>
+              </button>
+
+              <span class="time-readout mono">
+                <span id="curTime">00:00</span><span class="time-sep">/</span><span id="durTime">00:00</span>
+              </span>
+            </div>
+
+            <div class="controls-right">
+              <button type="button" class="ctrl-btn ctrl-rate" id="rateBtn" title="Playback speed">1x</button>
+
+              <div class="volume-group">
+                <button type="button" class="ctrl-btn" id="muteBtn" title="Mute / Unmute (M)" aria-label="Mute">
+                  <svg id="volIcon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M3 6.2h2.6L9 3.5v9L5.6 9.8H3a.8.8 0 0 1-.8-.8V7a.8.8 0 0 1 .8-.8Z" />
+                    <path d="M11.5 5.8a3.2 3.2 0 0 1 0 4.4" />
+                    <path d="M13.3 4.1a5.5 5.5 0 0 1 0 7.8" />
+                  </svg>
+                  <svg id="muteIcon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="display:none;" aria-hidden="true">
+                    <path d="M3 6.2h2.6L9 3.5v9L5.6 9.8H3a.8.8 0 0 1-.8-.8V7a.8.8 0 0 1 .8-.8Z" />
+                    <line x1="11.5" y1="6" x2="14.5" y2="10" />
+                    <line x1="14.5" y1="6" x2="11.5" y2="10" />
+                  </svg>
+                </button>
+                <input type="range" class="vol-slider" id="volSlider" min="0" max="1" step="0.05" value="1" aria-label="Volume" />
+              </div>
+
+              <button type="button" class="ctrl-btn" id="fsBtn" title="Fullscreen (F)" aria-label="Fullscreen">
+                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="10.5 2.5 13.5 2.5 13.5 5.5" />
+                  <polyline points="5.5 13.5 2.5 13.5 2.5 10.5" />
+                  <polyline points="13.5 10.5 13.5 13.5 10.5 13.5" />
+                  <polyline points="2.5 5.5 2.5 2.5 5.5 2.5" />
+                </svg>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <aside class="panel" aria-label="Tactical telemetry">
+      <div class="panel-section">
+        <div class="section-head">
+          <h2 class="section-title">Tactical view</h2>
+          <span class="section-meta mono">105 × 68 m</span>
+        </div>
+        <canvas id="radarCanvas"></canvas>
+        <div class="legend">
+          <span class="legend-item"><span class="dot home"></span>Home</span>
+          <span class="legend-item"><span class="dot away"></span>Away</span>
+          <span class="legend-item"><span class="dot gk"></span>Goalkeeper / Ref</span>
+          <span class="legend-item"><span class="dot ball"></span>Ball</span>
+        </div>
+      </div>
+
+      <div class="panel-section">
+        <dl class="stats-list">
+          <div class="stat-row">
+            <dt>Players tracked</dt>
+            <dd class="mono" id="statPlayers">—</dd>
+          </div>
+          <div class="stat-row">
+            <dt>In possession</dt>
+            <dd class="mono" id="statPossession">—</dd>
+          </div>
+          <div class="stat-row">
+            <dt>Top speed</dt>
+            <dd class="mono" id="statSpeed">—</dd>
+          </div>
+          <div class="stat-row">
+            <dt>Timestamp</dt>
+            <dd class="mono" id="statTime">00:00.0</dd>
+          </div>
+        </dl>
+      </div>
+
+      <div class="panel-section">
+        <div class="run-info">
+          <span class="run-info-item">Device <span class="run-info-val mono" id="deviceBadge">—</span></span>
+          <span class="run-info-item">Stride <span class="run-info-val mono" id="strideBadge">—</span></span>
+          <span class="run-info-item">Frames <span class="run-info-val mono" id="framesBadge">—</span></span>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <footer class="statusbar">
+    <div class="status-left">
+      <span class="status-dot" id="statusDot" aria-hidden="true"></span>
+      <span id="statusText" class="mono">Upload a match clip to start</span>
+    </div>
+    <span id="telemetryText" class="mono"></span>
+  </footer>
+
+  <script>
+    const fileInput = document.getElementById("fileInput");
+    const brandGroup = document.getElementById("brandGroup");
+    const clipName = document.getElementById("clipName");
+    const calibBtn = document.getElementById("calibBtn");
+    const calibProgress = document.getElementById("calibProgress");
+    const analyzeBtn = document.getElementById("analyzeBtn");
+    const player = document.getElementById("player");
+    const videoWrap = document.getElementById("videoWrap");
+    const dropzone = document.getElementById("dropzone");
+    const calibBanner = document.getElementById("calibBanner");
+    const calibBannerText = document.getElementById("calibBannerText");
+    const calibCancelBtn = document.getElementById("calibCancelBtn");
+    const video = document.getElementById("video");
+    const arCanvas = document.getElementById("arCanvas");
+    const arCtx = arCanvas.getContext("2d");
+    const radarCanvas = document.getElementById("radarCanvas");
+    const radarCtx = radarCanvas.getContext("2d");
+
+    // Custom player controls
+    const seekWrap = document.getElementById("seekWrap");
+    const seekFill = document.getElementById("seekFill");
+    const playBtn = document.getElementById("playBtn");
+    const playIcon = document.getElementById("playIcon");
+    const pauseIcon = document.getElementById("pauseIcon");
+    const stopBtn = document.getElementById("stopBtn");
+    const curTimeEl = document.getElementById("curTime");
+    const durTimeEl = document.getElementById("durTime");
+    const rateBtn = document.getElementById("rateBtn");
+    const muteBtn = document.getElementById("muteBtn");
+    const volIcon = document.getElementById("volIcon");
+    const muteIcon = document.getElementById("muteIcon");
+    const volSlider = document.getElementById("volSlider");
+    const fsBtn = document.getElementById("fsBtn");
+
+    const statusDot = document.getElementById("statusDot");
+    const statusText = document.getElementById("statusText");
+    const telemetryText = document.getElementById("telemetryText");
+    const deviceBadge = document.getElementById("deviceBadge");
+    const strideBadge = document.getElementById("strideBadge");
+    const framesBadge = document.getElementById("framesBadge");
+
+    const statPlayers = document.getElementById("statPlayers");
+    const statPossession = document.getElementById("statPossession");
+    const statSpeed = document.getElementById("statSpeed");
+    const statTime = document.getElementById("statTime");
+
+    let currentJob = null;
+    let trackingData = null;
+    let calibrating = false;
+    let clickedPoints = [];
+    let loopRunning = false;
+    let progressTimer = null;
+
+    const RATES = [1, 0.5, 0.25, 1.5, 2];
+    let rateIdx = 0;
+
+    const DEFAULT_PITCH_PTS = [[0, 0], [105, 0], [105, 68], [0, 68]];
+    const CORNER_NAMES = ["top-left", "top-right", "bottom-right", "bottom-left"];
+
+    const PITCH_W = 105;
+    const PITCH_H = 68;
+    const PITCH_MARGIN = 4;
+    const WORLD_W = PITCH_W + PITCH_MARGIN * 2; // 113
+    const WORLD_H = PITCH_H + PITCH_MARGIN * 2; // 76
+
+    const TEAM_COLORS = {
+      HOME: "#5fa8e8",
+      AWAY: "#e8786d",
+      GOALKEEPER: "#d8c46a",
+      REFEREE: "#9a9aa2",
+      UNKNOWN: "#d8c46a",
+    };
+
+    // Offscreen pitch cache
+    let pitchCache = document.createElement("canvas");
+    let radarCssW = 0;
+    let radarCssH = 0;
+    let radarDpr = window.devicePixelRatio || 1;
+
+    function setStatus(message, state = "idle") {
+      statusText.textContent = message;
+      statusDot.className = "status-dot" + (state !== "idle" ? ` ${state}` : "");
+    }
+
+    function formatTime(sec) {
+      if (!Number.isFinite(sec) || sec < 0) return "00:00.0";
+      const mins = Math.floor(sec / 60);
+      const rem = sec - mins * 60;
+      const whole = Math.floor(rem);
+      const tenths = Math.floor((rem - whole) * 10);
+      return `${String(mins).padStart(2, "0")}:${String(whole).padStart(2, "0")}.${tenths}`;
+    }
+
+    function formatClock(sec) {
+      if (!Number.isFinite(sec) || sec < 0) return "00:00";
+      const mins = Math.floor(sec / 60);
+      const whole = Math.floor(sec % 60);
+      return `${String(mins).padStart(2, "0")}:${String(whole).padStart(2, "0")}`;
+    }
+
+    function formatTeamLabel(team) {
+      if (team === "HOME") return "Home";
+      if (team === "AWAY") return "Away";
+      if (team === "GOALKEEPER") return "Goalkeeper";
+      if (team === "REFEREE") return "Referee";
+      return "—";
+    }
+
+    function clamp(val, min, max) {
+      return Math.max(min, Math.min(max, val));
+    }
+
+    /* ---------- Custom Video Player Controls ---------- */
+
+    function syncPlayUI() {
+      const playing = !video.paused && !video.ended;
+      playIcon.style.display = playing ? "none" : "block";
+      pauseIcon.style.display = playing ? "block" : "none";
+      playBtn.setAttribute("aria-label", playing ? "Pause" : "Play");
+    }
+
+    function syncVolumeUI() {
+      const muted = video.muted || video.volume === 0;
+      volIcon.style.display = muted ? "none" : "block";
+      muteIcon.style.display = muted ? "block" : "none";
+      volSlider.value = muted ? 0 : video.volume;
+    }
+
+    function syncTimeUI() {
+      const dur = video.duration || 0;
+      const cur = video.currentTime || 0;
+      curTimeEl.textContent = formatClock(cur);
+      durTimeEl.textContent = formatClock(dur);
+      const pct = dur > 0 ? clamp((cur / dur) * 100, 0, 100) : 0;
+      seekFill.style.width = `${pct}%`;
+      seekWrap.setAttribute("aria-valuenow", String(Math.round(pct)));
+    }
+
+    function togglePlay() {
+      if (!currentJob) return;
+      if (video.paused || video.ended) {
+        video.play().catch(() => {});
+      } else {
+        video.pause();
+      }
+    }
+
+    playBtn.addEventListener("click", togglePlay);
+    video.addEventListener("click", () => {
+      if (!calibrating) togglePlay();
+    });
+
+    stopBtn.addEventListener("click", () => {
+      if (!currentJob) return;
+      video.pause();
+      video.currentTime = 0;
+      syncPlayUI();
+      syncTimeUI();
+    });
+
+    rateBtn.addEventListener("click", () => {
+      rateIdx = (rateIdx + 1) % RATES.length;
+      const r = RATES[rateIdx];
+      video.playbackRate = r;
+      rateBtn.textContent = `${r}x`;
+    });
+
+    muteBtn.addEventListener("click", () => {
+      video.muted = !video.muted;
+      if (!video.muted && video.volume === 0) video.volume = 0.7;
+      syncVolumeUI();
+    });
+
+    volSlider.addEventListener("input", () => {
+      const v = parseFloat(volSlider.value);
+      video.volume = v;
+      video.muted = v === 0;
+      syncVolumeUI();
+    });
+
+    fsBtn.addEventListener("click", () => {
+      if (!document.fullscreenElement) {
+        player.requestFullscreen?.().catch(() => {});
+      } else {
+        document.exitFullscreen?.().catch(() => {});
+      }
+    });
+
+    // Seekbar click + drag
+    let seeking = false;
+    function seekFromClientX(clientX) {
+      const rect = seekWrap.getBoundingClientRect();
+      if (!rect.width || !Number.isFinite(video.duration)) return;
+      const ratio = clamp((clientX - rect.left) / rect.width, 0, 1);
+      video.currentTime = ratio * video.duration;
+      syncTimeUI();
+    }
+
+    seekWrap.addEventListener("pointerdown", (e) => {
+      if (!currentJob) return;
+      seeking = true;
+      seekWrap.setPointerCapture(e.pointerId);
+      seekFromClientX(e.clientX);
+    });
+
+    seekWrap.addEventListener("pointermove", (e) => {
+      if (seeking) seekFromClientX(e.clientX);
+    });
+
+    seekWrap.addEventListener("pointerup", () => {
+      seeking = false;
+    });
+
+    video.addEventListener("play", syncPlayUI);
+    video.addEventListener("pause", syncPlayUI);
+    video.addEventListener("ended", syncPlayUI);
+    video.addEventListener("loadedmetadata", syncTimeUI);
+    video.addEventListener("timeupdate", syncTimeUI);
+
+    document.addEventListener("keydown", (e) => {
+      if (!currentJob) return;
+      const tag = document.activeElement && document.activeElement.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "BUTTON") return;
+      if (e.code === "Space") {
+        e.preventDefault();
+        togglePlay();
+      } else if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        video.currentTime = Math.max(0, video.currentTime - 2);
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault();
+        video.currentTime = Math.min(video.duration || 0, video.currentTime + 2);
+      } else if (e.key === "m" || e.key === "M") {
+        video.muted = !video.muted;
+        syncVolumeUI();
+      } else if (e.key === "f" || e.key === "F") {
+        fsBtn.click();
+      }
+    });
+
+    /* ---------- Pitch rendering (DPR-aware, cached) ---------- */
+
+    function rebuildPitchCache() {
+      const rect = radarCanvas.getBoundingClientRect();
+      if (!rect.width) return;
+
+      const dpr = window.devicePixelRatio || 1;
+      const cssW = rect.width;
+      const cssH = cssW * (WORLD_H / WORLD_W);
+
+      radarCssW = cssW;
+      radarCssH = cssH;
+      radarDpr = dpr;
+
+      const pixelW = Math.max(1, Math.round(cssW * dpr));
+      const pixelH = Math.max(1, Math.round(cssH * dpr));
+
+      if (radarCanvas.width !== pixelW || radarCanvas.height !== pixelH) {
+        radarCanvas.width = pixelW;
+        radarCanvas.height = pixelH;
+      }
+
+      pitchCache.width = pixelW;
+      pitchCache.height = pixelH;
+
+      const ctx = pitchCache.getContext("2d");
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      const scale = cssW / WORLD_W;
+      const mx = (x) => (PITCH_MARGIN + x) * scale;
+      const my = (y) => (PITCH_MARGIN + y) * scale;
+
+      ctx.fillStyle = "#17251c";
+      ctx.fillRect(0, 0, cssW, cssH);
+
+      // 10 subtle vertical mowing stripes
+      const stripeCount = 10;
+      const stripeW = PITCH_W / stripeCount;
+      for (let i = 0; i < stripeCount; i++) {
+        ctx.fillStyle = i % 2 === 0 ? "#17251c" : "#1a2a20";
+        ctx.fillRect(mx(i * stripeW), my(0), stripeW * scale, PITCH_H * scale);
+      }
+
+      // Goals (2m deep x 7.32m wide)
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.35)";
+      ctx.lineWidth = 1.5;
+      const goalY = 34 - 7.32 / 2;
+      ctx.strokeRect(mx(-2), my(goalY), 2 * scale, 7.32 * scale);
+      ctx.strokeRect(mx(PITCH_W), my(goalY), 2 * scale, 7.32 * scale);
+
+      // Markings
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.55)";
+      ctx.fillStyle = "rgba(255, 255, 255, 0.55)";
+      ctx.lineWidth = 1.5;
+
+      ctx.strokeRect(mx(0), my(0), PITCH_W * scale, PITCH_H * scale);
+
+      ctx.beginPath();
+      ctx.moveTo(mx(52.5), my(0));
+      ctx.lineTo(mx(52.5), my(PITCH_H));
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(mx(52.5), my(34), 9.15 * scale, 0, Math.PI * 2);
+      ctx.stroke();
+
+      const spotR = Math.max(0.3 * scale, 1.8);
+      ctx.beginPath();
+      ctx.arc(mx(52.5), my(34), spotR, 0, Math.PI * 2);
+      ctx.fill();
+
+      const penY = 34 - 40.32 / 2;
+      ctx.strokeRect(mx(0), my(penY), 16.5 * scale, 40.32 * scale);
+      ctx.strokeRect(mx(PITCH_W - 16.5), my(penY), 16.5 * scale, 40.32 * scale);
+
+      const goalAreaY = 34 - 18.32 / 2;
+      ctx.strokeRect(mx(0), my(goalAreaY), 5.5 * scale, 18.32 * scale);
+      ctx.strokeRect(mx(PITCH_W - 5.5), my(goalAreaY), 5.5 * scale, 18.32 * scale);
+
+      ctx.beginPath();
+      ctx.arc(mx(11), my(34), spotR, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.arc(mx(PITCH_W - 11), my(34), spotR, 0, Math.PI * 2);
+      ctx.fill();
+
+      const arcAngle = Math.acos(5.5 / 9.15);
+      ctx.beginPath();
+      ctx.arc(mx(11), my(34), 9.15 * scale, -arcAngle, arcAngle);
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(mx(PITCH_W - 11), my(34), 9.15 * scale, Math.PI - arcAngle, Math.PI + arcAngle);
+      ctx.stroke();
+
+      const cornerR = 1 * scale;
+      ctx.beginPath();
+      ctx.arc(mx(0), my(0), cornerR, 0, Math.PI / 2);
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(mx(PITCH_W), my(0), cornerR, Math.PI / 2, Math.PI);
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(mx(PITCH_W), my(PITCH_H), cornerR, Math.PI, Math.PI * 1.5);
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(mx(0), my(PITCH_H), cornerR, Math.PI * 1.5, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    function drawPitchFrame(frame) {
+      if (!radarCssW) rebuildPitchCache();
+      if (!radarCssW) return;
+
+      radarCtx.setTransform(1, 0, 0, 1, 0, 0);
+      radarCtx.clearRect(0, 0, radarCanvas.width, radarCanvas.height);
+      radarCtx.drawImage(pitchCache, 0, 0);
+
+      if (!frame || frame.is_scene_cut) return;
+
+      radarCtx.setTransform(radarDpr, 0, 0, radarDpr, 0, 0);
+      const scale = radarCssW / WORLD_W;
+      const toX = (px) => (PITCH_MARGIN + clamp(px, -PITCH_MARGIN, PITCH_W + PITCH_MARGIN)) * scale;
+      const toY = (py) => (PITCH_MARGIN + clamp(py, -PITCH_MARGIN, PITCH_H + PITCH_MARGIN)) * scale;
+
+      const playerR = Math.max(1.2 * scale, 5);
+
+      for (const p of frame.players) {
+        if (!p.pitch_xy) continue;
+        const rx = toX(p.pitch_xy[0]);
+        const ry = toY(p.pitch_xy[1]);
+        const color = TEAM_COLORS[p.team] || TEAM_COLORS.UNKNOWN;
+
+        radarCtx.save();
+        if (p.is_predicted) {
+          radarCtx.globalAlpha = 0.45;
+        }
+
+        radarCtx.beginPath();
+        radarCtx.arc(rx, ry, playerR, 0, Math.PI * 2);
+        radarCtx.fillStyle = color;
+        radarCtx.fill();
+        radarCtx.lineWidth = 1.5;
+        radarCtx.strokeStyle = "#0c0d0f";
+        radarCtx.stroke();
+
+        if (playerR >= 7) {
+          radarCtx.fillStyle = "#0c0d0f";
+          radarCtx.font = '500 9px "JetBrains Mono", monospace';
+          radarCtx.textAlign = "center";
+          radarCtx.textBaseline = "middle";
+          radarCtx.fillText(String(p.track_id), rx, ry + 0.5);
+        }
+        radarCtx.restore();
+
+        if (p.has_ball) {
+          radarCtx.beginPath();
+          radarCtx.arc(rx, ry, playerR + 3, 0, Math.PI * 2);
+          radarCtx.strokeStyle = "#ffffff";
+          radarCtx.lineWidth = 1.5;
+          radarCtx.stroke();
+        }
+      }
+
+      if (frame.ball && frame.ball.pitch_xy) {
+        const bx = toX(frame.ball.pitch_xy[0]);
+        const by = toY(frame.ball.pitch_xy[1]);
+        const ballR = Math.max(0.6 * scale, 3.5);
+
+        radarCtx.beginPath();
+        radarCtx.arc(bx, by, ballR, 0, Math.PI * 2);
+        radarCtx.fillStyle = "#f5f5f5";
+        radarCtx.fill();
+        radarCtx.lineWidth = 1.5;
+        radarCtx.strokeStyle = "#0c0d0f";
+        radarCtx.stroke();
+      }
+    }
+
+    const radarObserver = new ResizeObserver(() => {
+      rebuildPitchCache();
+      if (trackingData && currentJob) {
+        drawPitchFrame(getNearestFrame(video.currentTime));
+      } else {
+        drawPitchFrame(null);
+      }
+    });
+    radarObserver.observe(radarCanvas);
+
+    /* ---------- Upload & drag-and-drop ---------- */
+
+    async function handleFileUpload(file) {
+      if (!file) return;
+      setStatus("Uploading clip", "working");
+      analyzeBtn.disabled = true;
+      calibBtn.disabled = true;
+
+      try {
+        const fd = new FormData();
+        fd.append("file", file);
+        const res = await fetch("/api/upload", { method: "POST", body: fd });
+        if (!res.ok) {
+          let detail = res.statusText;
+          try {
+            const err = await res.json();
+            if (err && err.detail) detail = err.detail;
+          } catch (_) {}
+          throw new Error(detail || `HTTP ${res.status}`);
+        }
+
+        currentJob = await res.json();
+        trackingData = null;
+        clickedPoints = [];
+        exitCalibration(false);
+
+        video.src = currentJob.video_url;
+        if (currentJob.width && currentJob.height) {
+          videoWrap.style.aspectRatio = `${currentJob.width} / ${currentJob.height}`;
+        } else {
+          videoWrap.style.aspectRatio = "16 / 9";
+        }
+        videoWrap.dataset.empty = "false";
+        player.dataset.loaded = "true";
+
+        clipName.textContent = file.name;
+        brandGroup.classList.add("has-clip");
+
+        calibBtn.classList.remove("done", "active");
+        calibProgress.style.display = "none";
+        analyzeBtn.disabled = false;
+        calibBtn.disabled = false;
+
+        rateIdx = 0;
+        video.playbackRate = 1;
+        rateBtn.textContent = "1x";
+        syncPlayUI();
+        syncVolumeUI();
+        syncTimeUI();
+
+        telemetryText.textContent = "";
+        deviceBadge.textContent = "—";
+        strideBadge.textContent = "—";
+        framesBadge.textContent = "—";
+        resetLiveStats();
+        drawPitchFrame(null);
+
+        setStatus("Clip ready · calibrate corners or run analysis", "done");
+        ensureRenderLoop();
+      } catch (err) {
+        setStatus(`Upload failed · ${err.message}`, "error");
+        if (currentJob) {
+          analyzeBtn.disabled = false;
+          calibBtn.disabled = false;
+        }
+      }
+    }
+
+    fileInput.addEventListener("change", (e) => {
+      const file = e.target.files[0];
+      if (file) handleFileUpload(file);
+    });
+
+    dropzone.addEventListener("click", () => fileInput.click());
+    dropzone.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        fileInput.click();
+      }
+    });
+
+    ["dragenter", "dragover"].forEach((evt) => {
+      dropzone.addEventListener(evt, (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        dropzone.classList.add("drag-over");
+      });
+    });
+
+    ["dragleave", "drop"].forEach((evt) => {
+      dropzone.addEventListener(evt, (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        dropzone.classList.remove("drag-over");
+      });
+    });
+
+    dropzone.addEventListener("drop", (e) => {
+      const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+      if (file) handleFileUpload(file);
+    });
+
+    /* ---------- 4-corner calibration ---------- */
+
+    function updateCalibUI() {
+      const count = clickedPoints.length;
+      calibProgress.textContent = `${count}/4`;
+      calibProgress.style.display = "inline";
+      if (calibrating && count < 4) {
+        calibBannerText.textContent = `Click corner ${count + 1} of 4 · ${CORNER_NAMES[count]}`;
+      }
+    }
+
+    function exitCalibration(completed) {
+      calibrating = false;
+      calibBanner.classList.remove("visible");
+      arCanvas.classList.remove("calibrating");
+      calibBtn.classList.remove("active");
+      if (completed) {
+        calibBtn.classList.add("done");
+        calibProgress.textContent = "4/4";
+        calibProgress.style.display = "inline";
+      } else if (clickedPoints.length < 4) {
+        clickedPoints = [];
+        calibBtn.classList.remove("done");
+        calibProgress.style.display = "none";
+      }
+    }
+
+    calibBtn.addEventListener("click", () => {
+      if (!currentJob) return;
+      if (calibrating) {
+        exitCalibration(false);
+        setStatus("Calibration cancelled", "idle");
+        return;
+      }
+      video.pause();
+      calibrating = true;
+      clickedPoints = [];
+      calibBtn.classList.remove("done");
+      calibBtn.classList.add("active");
+      calibBanner.classList.add("visible");
+      arCanvas.classList.add("calibrating");
+      updateCalibUI();
+      setStatus("Select 4 pitch corners on the video frame", "working");
+      ensureRenderLoop();
+    });
+
+    calibCancelBtn.addEventListener("click", () => {
+      exitCalibration(false);
+      setStatus("Clip ready · calibrate corners or run analysis", "idle");
+    });
+
+    arCanvas.addEventListener("click", (e) => {
+      if (!calibrating || !currentJob) return;
+      const rect = arCanvas.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      const scaleX = currentJob.width / rect.width;
+      const scaleY = currentJob.height / rect.height;
+      clickedPoints.push([
+        Math.round((e.clientX - rect.left) * scaleX),
+        Math.round((e.clientY - rect.top) * scaleY),
+      ]);
+      updateCalibUI();
+      if (clickedPoints.length === 4) {
+        exitCalibration(true);
+        setStatus("4 pitch corners calibrated · ready to run analysis", "done");
+      } else {
+        setStatus(`Calibration point ${clickedPoints.length} of 4 placed`, "working");
+      }
+    });
+
+    /* ---------- Analysis with live % progress polling ---------- */
+
+    function stopProgressPolling() {
+      if (progressTimer !== null) {
+        clearInterval(progressTimer);
+        progressTimer = null;
+      }
+    }
+
+    function startProgressPolling(jobId) {
+      stopProgressPolling();
+      progressTimer = setInterval(async () => {
+        try {
+          const res = await fetch(`/api/progress/${jobId}`);
+          if (!res.ok) return;
+          const p = await res.json();
+          if (p.status === "loading") {
+            setStatus("Analyzing · loading model", "working");
+          } else if (p.status === "running") {
+            if (p.total_frames > 0) {
+              setStatus(`Analyzing · ${p.percent}% (${p.processed_frames} / ${p.total_frames} frames)`, "working");
+            } else {
+              setStatus(`Analyzing · ${p.processed_frames} frames`, "working");
+            }
+          }
+        } catch (_) {}
+      }, 500);
+    }
+
+    analyzeBtn.addEventListener("click", async () => {
+      if (!currentJob) return;
+      if (calibrating) exitCalibration(false);
+
+      analyzeBtn.disabled = true;
+      calibBtn.disabled = true;
+      setStatus("Analyzing · 0% (loading model)", "working");
+      startProgressPolling(currentJob.job_id);
+
+      try {
+        const fd = new FormData();
+        if (clickedPoints.length === 4) {
+          fd.append("calibration_json", JSON.stringify({
+            image_points: clickedPoints,
+            pitch_points: DEFAULT_PITCH_PTS,
+          }));
+        }
+        const res = await fetch(`/api/analyze/${currentJob.job_id}`, { method: "POST", body: fd });
+        if (!res.ok) {
+          let detail = res.statusText;
+          try {
+            const err = await res.json();
+            if (err && err.detail) detail = err.detail;
+          } catch (_) {}
+          throw new Error(detail || `HTTP ${res.status}`);
+        }
+
+        trackingData = await res.json();
+        deviceBadge.textContent = String(trackingData.device || "—").toUpperCase();
+        strideBadge.textContent = String(trackingData.stride ?? "—");
+        framesBadge.textContent = String(trackingData.total_frames ?? "—");
+        setStatus(`Analysis complete · 100% (${trackingData.total_frames} frames)`, "done");
+        ensureRenderLoop();
+      } catch (err) {
+        setStatus(`Analysis failed · ${err.message}`, "error");
+      } finally {
+        stopProgressPolling();
+        analyzeBtn.disabled = false;
+        calibBtn.disabled = false;
+      }
+    });
+
+    /* ---------- Frame lookup (binary search) ---------- */
+
+    function getNearestFrame(timeSec) {
+      if (!trackingData || !trackingData.frames || !trackingData.frames.length) return null;
+      const frames = trackingData.frames;
+      let lo = 0;
+      let hi = frames.length - 1;
+
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (frames[mid].timestamp_sec < timeSec) {
+          lo = mid + 1;
+        } else {
+          hi = mid;
+        }
+      }
+
+      if (lo > 0) {
+        const prevDiff = Math.abs(frames[lo - 1].timestamp_sec - timeSec);
+        const currDiff = Math.abs(frames[lo].timestamp_sec - timeSec);
+        if (prevDiff < currDiff) return frames[lo - 1];
+      }
+      return frames[lo];
+    }
+
+    /* ---------- Live stats ---------- */
+
+    function resetLiveStats() {
+      statPlayers.textContent = "—";
+      statPossession.textContent = "—";
+      statSpeed.textContent = "—";
+      statTime.textContent = "00:00.0";
+    }
+
+    function updateLiveStats(frame, currentTime) {
+      statTime.textContent = formatTime(currentTime);
+      if (!frame || frame.is_scene_cut) {
+        statPlayers.textContent = "—";
+        statPossession.textContent = "—";
+        statSpeed.textContent = "—";
+        return;
+      }
+
+      let homeCount = 0;
+      let awayCount = 0;
+      let carrier = null;
+      let topPlayer = null;
+
+      for (const p of frame.players) {
+        if (p.team === "HOME") homeCount++;
+        else if (p.team === "AWAY") awayCount++;
+        if (p.has_ball) carrier = p;
+        if (!topPlayer || p.speed_kmh > topPlayer.speed_kmh) {
+          topPlayer = p;
+        }
+      }
+
+      statPlayers.innerHTML = `<span class="stat-home">${homeCount}</span><span class="stat-sep">/</span><span class="stat-away">${awayCount}</span>`;
+      statPossession.textContent = carrier ? formatTeamLabel(carrier.team) : "—";
+
+      if (topPlayer && topPlayer.speed_kmh > 0) {
+        statSpeed.textContent = `${topPlayer.speed_kmh.toFixed(1)} km/h · #${topPlayer.track_id}`;
+      } else {
+        statSpeed.textContent = "—";
+      }
+    }
+
+    /* ---------- AR overlay drawing ---------- */
+
+    function drawRoundedRect(ctx, x, y, w, h, r) {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.arcTo(x + w, y, x + w, y + h, r);
+      ctx.arcTo(x + w, y + h, x, y + h, r);
+      ctx.arcTo(x, y + h, x, y, r);
+      ctx.arcTo(x, y, x + w, y, r);
+      ctx.closePath();
+    }
+
+    function drawCalibrationOverlay(ctx, sx, sy) {
+      if (!clickedPoints.length) return;
+
+      if (clickedPoints.length > 1) {
+        ctx.beginPath();
+        clickedPoints.forEach((pt, idx) => {
+          const x = pt[0] * sx;
+          const y = pt[1] * sy;
+          if (idx === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        });
+        if (clickedPoints.length === 4) ctx.closePath();
+        ctx.strokeStyle = "rgba(163, 217, 119, 0.75)";
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      }
+
+      clickedPoints.forEach((pt, idx) => {
+        const x = pt[0] * sx;
+        const y = pt[1] * sy;
+
+        ctx.strokeStyle = "#a3d977";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(x - 7, y);
+        ctx.lineTo(x + 7, y);
+        ctx.moveTo(x, y - 7);
+        ctx.lineTo(x, y + 7);
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.arc(x, y, 2.5, 0, Math.PI * 2);
+        ctx.fillStyle = "#a3d977";
+        ctx.fill();
+
+        const label = String(idx + 1);
+        ctx.font = '500 11px "JetBrains Mono", monospace';
+        const tw = ctx.measureText(label).width;
+        const pillW = tw + 10;
+        const pillH = 18;
+        drawRoundedRect(ctx, x + 8, y - 22, pillW, pillH, 4);
+        ctx.fillStyle = "rgba(12, 13, 15, 0.84)";
+        ctx.fill();
+        ctx.fillStyle = "#a3d977";
+        ctx.textAlign = "left";
+        ctx.textBaseline = "middle";
+        ctx.fillText(label, x + 13, y - 13);
+      });
+    }
+
+    function drawArOverlay(frame) {
+      const cssW = video.clientWidth;
+      const cssH = video.clientHeight;
+      if (!cssW || !cssH || !currentJob) return;
+
+      const dpr = window.devicePixelRatio || 1;
+      const pixelW = Math.max(1, Math.round(cssW * dpr));
+      const pixelH = Math.max(1, Math.round(cssH * dpr));
+
+      if (arCanvas.width !== pixelW || arCanvas.height !== pixelH) {
+        arCanvas.width = pixelW;
+        arCanvas.height = pixelH;
+      }
+
+      arCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      arCtx.clearRect(0, 0, cssW, cssH);
+
+      const sx = cssW / currentJob.width;
+      const sy = cssH / currentJob.height;
+
+      if (calibrating) {
+        drawCalibrationOverlay(arCtx, sx, sy);
+      }
+
+      if (!frame || frame.is_scene_cut) return;
+
+      for (const p of frame.players) {
+        const fx = p.foot_xy[0] * sx;
+        const fy = p.foot_xy[1] * sy;
+        const color = TEAM_COLORS[p.team] || TEAM_COLORS.UNKNOWN;
+
+        let rx = 14;
+        if (p.bbox && p.bbox.length === 4) {
+          rx = clamp((p.bbox[2] - p.bbox[0]) * 0.5 * sx, 8, 28);
+        }
+        const ry = rx * 0.35;
+
+        arCtx.beginPath();
+        arCtx.ellipse(fx, fy, rx, ry, 0, 0, Math.PI * 2);
+        arCtx.strokeStyle = p.has_ball ? "#ffffff" : color;
+        arCtx.lineWidth = 2;
+        arCtx.stroke();
+
+        if (p.speed_kmh > 18) {
+          const text = `${p.speed_kmh.toFixed(1)} km/h`;
+          arCtx.font = '500 11px "JetBrains Mono", monospace';
+          const tw = arCtx.measureText(text).width;
+          const padX = 6;
+          const pillW = tw + padX * 2;
+          const pillH = 18;
+          const px = fx - pillW / 2;
+          const py = fy - ry - pillH - 6;
+
+          drawRoundedRect(arCtx, px, py, pillW, pillH, 6);
+          arCtx.fillStyle = "rgba(12, 13, 15, 0.78)";
+          arCtx.fill();
+
+          arCtx.fillStyle = "#ececee";
+          arCtx.textAlign = "center";
+          arCtx.textBaseline = "middle";
+          arCtx.fillText(text, fx, py + pillH / 2 + 0.5);
+        }
+      }
+
+      if (frame.ball && frame.ball.center_xy) {
+        const bx = frame.ball.center_xy[0] * sx;
+        const by = frame.ball.center_xy[1] * sy;
+
+        arCtx.beginPath();
+        arCtx.arc(bx, by, 5, 0, Math.PI * 2);
+        arCtx.fillStyle = "#f5f5f5";
+        arCtx.fill();
+        arCtx.lineWidth = 1.5;
+        arCtx.strokeStyle = "#0c0d0f";
+        arCtx.stroke();
+      }
+    }
+
+    /* ---------- Render loop (single guard) ---------- */
+
+    function ensureRenderLoop() {
+      if (loopRunning) return;
+      loopRunning = true;
+      requestAnimationFrame(renderLoop);
+    }
+
+    function renderLoop() {
+      if (currentJob) {
+        const frame = trackingData ? getNearestFrame(video.currentTime) : null;
+        drawArOverlay(frame);
+        drawPitchFrame(frame);
+
+        if (trackingData) {
+          updateLiveStats(frame, video.currentTime);
+          if (frame && !frame.is_scene_cut && frame.latency_ms) {
+            const det = Math.round(frame.latency_ms.detection ?? 0);
+            const trk = Math.round(frame.latency_ms.tracking ?? 0);
+            telemetryText.textContent = `det ${det} ms · track ${trk} ms`;
+          }
+        } else {
+          statTime.textContent = formatTime(video.currentTime);
+        }
+      }
+      requestAnimationFrame(renderLoop);
+    }
+
+    rebuildPitchCache();
+    drawPitchFrame(null);
+  </script>
+</body>
+</html>
