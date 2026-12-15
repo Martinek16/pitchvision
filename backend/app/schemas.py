@@ -1,5 +1,6 @@
+from math import isfinite
 from typing import List, Optional, Tuple, Literal, Dict
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 
 class PlayerFrameState(BaseModel):
@@ -31,7 +32,91 @@ class FrameRecord(BaseModel):
     latency_ms: Dict[str, float] = Field(default_factory=dict)
 
 
-class MatchAnalysis(BaseModel):
+class PitchDimensions(BaseModel):
+    pitch_length_m: float = Field(default=105.0, gt=0, allow_inf_nan=False)
+    pitch_width_m: float = Field(default=68.0, gt=0, allow_inf_nan=False)
+
+
+class CalibrationRequest(PitchDimensions):
+    image_points: Optional[List[Tuple[float, float]]] = None
+    pitch_points: Optional[List[Tuple[float, float]]] = None
+    anchor_time_sec: float = Field(default=0.0, ge=0)
+
+    @model_validator(mode="after")
+    def validate_point_pairs(self):
+        if not isfinite(self.anchor_time_sec):
+            raise ValueError("Calibration anchor time must be finite.")
+        if self.image_points is None and self.pitch_points is None:
+            return self
+        if (
+            self.image_points is None
+            or self.pitch_points is None
+            or len(self.image_points) < 4
+            or len(self.image_points) != len(self.pitch_points)
+        ):
+            raise ValueError("Calibration requires at least 4 matching image and pitch points.")
+        if any(not isfinite(value) or value < 0 for point in self.image_points for value in point):
+            raise ValueError("Image calibration coordinates must be finite and non-negative.")
+        if any(
+            not isfinite(x)
+            or not isfinite(y)
+            or x < 0
+            or x > self.pitch_length_m
+            or y < 0
+            or y > self.pitch_width_m
+            for x, y in self.pitch_points
+        ):
+            raise ValueError("Pitch calibration points must lie within the pitch dimensions.")
+        return self
+
+
+class AutoCalibrationRequest(PitchDimensions):
+    image_points: List[Tuple[float, float]] = Field(min_length=1, max_length=20)
+    anchor_time_sec: float = Field(default=0.0, ge=0)
+
+    @model_validator(mode="after")
+    def validate_clicks(self):
+        if not isfinite(self.anchor_time_sec):
+            raise ValueError("Calibration anchor time must be finite.")
+        if any(
+            not isfinite(value) or value < 0
+            for point in self.image_points
+            for value in point
+        ):
+            raise ValueError("Image calibration coordinates must be finite and non-negative.")
+        return self
+
+
+class AutoCalibrationPoint(BaseModel):
+    image_point: Optional[Tuple[float, float]] = None
+    pitch_point: Optional[Tuple[float, float]] = None
+    landmark_id: Optional[str] = None
+    status: Literal["predicted", "confirmed"]
+    confidence: float = Field(ge=0, le=1, allow_inf_nan=False)
+    feature_type: Optional[Literal["L", "T", "X"]] = None
+
+
+class AutoCalibrationResult(BaseModel):
+    status: Literal["collecting", "predicted", "confirmed"]
+    message: str
+    collected_points: int = Field(ge=0)
+    required_points: int = Field(ge=4)
+    confidence: float = Field(ge=0, le=1, allow_inf_nan=False)
+    points: List[AutoCalibrationPoint] = Field(default_factory=list)
+    homography: Optional[List[List[float]]] = None
+
+
+class CalibrationValidationResult(BaseModel):
+    status: Literal["predicted", "confirmed"]
+    message: str
+    pair_count: int = Field(ge=4)
+    inlier_count: int = Field(ge=0)
+    confidence: float = Field(ge=0, le=1, allow_inf_nan=False)
+    inliers: List[bool] = Field(default_factory=list)
+    homography: Optional[List[List[float]]] = None
+
+
+class MatchAnalysis(PitchDimensions):
     job_id: str
     video_url: str
     fps: float

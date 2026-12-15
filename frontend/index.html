@@ -3,892 +3,18 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>PitchVision — Tactical Match Analytics</title>
+  <title>PitchVision</title>
+  <link rel="icon" type="image/png" href="/favicon.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
-  <style>
-    :root {
-      --bg: #0c0d0f;
-      --surface: #131417;
-      --surface-2: #1a1c20;
-      --hairline: rgba(255, 255, 255, 0.07);
-      --hairline-strong: rgba(255, 255, 255, 0.14);
-
-      --text-primary: #ececee;
-      --text-secondary: #9c9ca6;
-      --text-muted: #64646d;
-
-      --btn-primary: #ececee;
-      --btn-primary-hover: #ffffff;
-      --btn-primary-ink: #0c0d0f;
-
-      --accent: #a3d977;
-      --team-home: #5fa8e8;
-      --team-away: #e8786d;
-      --team-gk: #d8c46a;
-      --team-ref: #9a9aa2;
-      --status-done: #6cc08b;
-      --status-err: #e8786d;
-
-      --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-      --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
-      --ease: cubic-bezier(0.2, 0.6, 0.2, 1);
-    }
-
-    *, *::before, *::after {
-      box-sizing: border-box;
-      margin: 0;
-      padding: 0;
-    }
-
-    html, body {
-      height: 100%;
-      background: var(--bg);
-      color: var(--text-primary);
-      font-family: var(--font-sans);
-      font-size: 13px;
-      line-height: 1.4;
-      -webkit-font-smoothing: antialiased;
-      -moz-osx-font-smoothing: grayscale;
-    }
-
-    body {
-      height: 100vh;
-      display: grid;
-      grid-template-rows: 48px minmax(0, 1fr) 32px;
-      overflow: hidden;
-    }
-
-    .mono {
-      font-family: var(--font-mono);
-      font-variant-numeric: tabular-nums;
-    }
-
-    /* Top bar — quiet desktop tool header */
-    header.topbar {
-      height: 48px;
-      padding: 0 16px;
-      border-bottom: 1px solid var(--hairline);
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 16px;
-      background: var(--bg);
-    }
-
-    .brand-group {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      min-width: 0;
-    }
-
-    .brand {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      color: var(--text-primary);
-      user-select: none;
-      flex-shrink: 0;
-    }
-
-    .brand-mark {
-      width: 14px;
-      height: 14px;
-      color: var(--text-secondary);
-      flex-shrink: 0;
-    }
-
-    .brand-name {
-      font-size: 14px;
-      font-weight: 500;
-      letter-spacing: -0.01em;
-    }
-
-    .clip-divider {
-      color: var(--hairline-strong);
-      display: none;
-    }
-
-    .clip-name {
-      font-size: 12px;
-      color: var(--text-muted);
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      max-width: 280px;
-      display: none;
-    }
-
-    .brand-group.has-clip .clip-divider,
-    .brand-group.has-clip .clip-name {
-      display: inline;
-    }
-
-    .nav-actions {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      flex-shrink: 0;
-    }
-
-    .nav-btn {
-      height: 30px;
-      padding: 0 12px;
-      border-radius: 6px;
-      border: 1px solid transparent;
-      background: transparent;
-      color: var(--text-secondary);
-      font-family: var(--font-sans);
-      font-size: 12.5px;
-      font-weight: 500;
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      cursor: pointer;
-      user-select: none;
-      transition: background-color 120ms var(--ease), border-color 120ms var(--ease), color 120ms var(--ease), opacity 120ms var(--ease);
-    }
-
-    .nav-btn:hover:not(:disabled) {
-      background: var(--surface-2);
-      color: var(--text-primary);
-    }
-
-    .nav-btn:focus-visible {
-      outline: 2px solid var(--accent);
-      outline-offset: 2px;
-    }
-
-    .nav-btn:disabled {
-      opacity: 0.35;
-      cursor: not-allowed;
-    }
-
-    .nav-btn.active {
-      background: var(--surface-2);
-      border-color: var(--hairline-strong);
-      color: var(--text-primary);
-    }
-
-    .nav-btn.primary {
-      background: var(--btn-primary);
-      color: var(--btn-primary-ink);
-      margin-left: 4px;
-    }
-
-    .nav-btn.primary:hover:not(:disabled) {
-      background: var(--btn-primary-hover);
-      color: var(--btn-primary-ink);
-    }
-
-    .nav-btn.primary:disabled {
-      background: var(--surface-2);
-      color: var(--text-muted);
-      opacity: 1;
-    }
-
-    select.nav-select {
-      height: 30px;
-      padding: 0 26px 0 10px;
-      border-radius: 6px;
-      border: 1px solid var(--hairline);
-      background-color: var(--surface);
-      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 16 16' fill='none' stroke='%239c9ca6' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='4 6 8 10 12 6'/%3E%3C/svg%3E");
-      background-repeat: no-repeat;
-      background-position: right 8px center;
-      color: var(--text-secondary);
-      font-family: var(--font-sans);
-      font-size: 12px;
-      font-weight: 500;
-      cursor: pointer;
-      appearance: none;
-      -webkit-appearance: none;
-      transition: background-color 120ms var(--ease), border-color 120ms var(--ease), color 120ms var(--ease);
-    }
-
-    select.nav-select:hover:not(:disabled) {
-      background-color: var(--surface-2);
-      border-color: var(--hairline-strong);
-      color: var(--text-primary);
-    }
-
-    select.nav-select:focus-visible {
-      outline: 2px solid var(--accent);
-      outline-offset: 2px;
-    }
-
-    select.nav-select:disabled {
-      opacity: 0.4;
-      cursor: not-allowed;
-    }
-
-    select.nav-select option {
-      background: var(--surface);
-      color: var(--text-primary);
-    }
-
-    .nav-icon {
-      width: 14px;
-      height: 14px;
-      flex-shrink: 0;
-    }
-
-    .nav-meta {
-      font-family: var(--font-mono);
-      font-variant-numeric: tabular-nums;
-      font-size: 11px;
-      color: var(--accent);
-    }
-
-    .nav-btn.done .nav-check {
-      display: inline-block;
-      color: var(--status-done);
-    }
-
-    .nav-check {
-      width: 13px;
-      height: 13px;
-      display: none;
-      flex-shrink: 0;
-    }
-
-    input[type="file"] {
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      opacity: 0;
-      pointer-events: none;
-    }
-
-    /* Main workspace */
-    main.workspace {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) clamp(440px, 35vw, 560px);
-      min-height: 0;
-      overflow: hidden;
-    }
-
-    /* Video stage — tight margins, top-aligned like YouTube */
-    section.stage {
-      padding: 12px;
-      display: flex;
-      flex-direction: column;
-      justify-content: flex-start;
-      min-width: 0;
-      min-height: 0;
-      overflow-y: auto;
-    }
-
-    .player {
-      width: 100%;
-      border-radius: 10px;
-      overflow: hidden;
-      background: #000;
-      display: flex;
-      flex-direction: column;
-    }
-
-    .player:fullscreen {
-      border-radius: 0;
-      justify-content: center;
-      background: #000;
-    }
-
-    .video-wrap {
-      position: relative;
-      width: 100%;
-      aspect-ratio: 16 / 9;
-      background: #000;
-      overflow: hidden;
-    }
-
-    .player:fullscreen .video-wrap {
-      flex: 1;
-      aspect-ratio: auto;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-
-    .video-wrap[data-empty="true"] {
-      background: var(--surface);
-    }
-
-    .video-wrap video {
-      width: 100%;
-      height: 100%;
-      display: block;
-      object-fit: contain;
-      background: #000;
-      cursor: pointer;
-    }
-
-    .video-wrap[data-empty="true"] video {
-      display: none;
-    }
-
-    canvas#arCanvas {
-      position: absolute;
-      inset: 0;
-      width: 100%;
-      height: 100%;
-      pointer-events: none;
-      z-index: 10;
-    }
-
-    canvas#arCanvas.calibrating {
-      pointer-events: auto;
-      cursor: crosshair;
-    }
-
-    /* Dropzone */
-    .dropzone {
-      position: absolute;
-      inset: 0;
-      border-radius: 10px;
-      border: 1px dashed var(--hairline-strong);
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      gap: 6px;
-      padding: 20px;
-      text-align: center;
-      cursor: pointer;
-      background: var(--surface);
-      transition: background-color 120ms var(--ease), border-color 120ms var(--ease);
-    }
-
-    .video-wrap[data-empty="false"] .dropzone {
-      display: none;
-    }
-
-    .dropzone:hover,
-    .dropzone.drag-over {
-      background: var(--surface-2);
-      border-color: var(--accent);
-    }
-
-    .dropzone:focus-visible {
-      outline: 2px solid var(--accent);
-      outline-offset: -2px;
-    }
-
-    .dropzone-icon {
-      width: 18px;
-      height: 18px;
-      color: var(--text-secondary);
-      margin-bottom: 4px;
-    }
-
-    .dropzone-title {
-      font-size: 13.5px;
-      font-weight: 500;
-      color: var(--text-primary);
-    }
-
-    .dropzone-sub {
-      font-size: 12px;
-      color: var(--text-muted);
-    }
-
-    /* Calibration overlay bar */
-    .calib-banner {
-      position: absolute;
-      top: 10px;
-      left: 10px;
-      right: 10px;
-      z-index: 15;
-      display: none;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      padding: 6px 10px;
-      border-radius: 6px;
-      background: rgba(12, 13, 15, 0.86);
-      border: 1px solid var(--hairline-strong);
-      font-size: 12px;
-      color: var(--text-primary);
-    }
-
-    .calib-banner.visible {
-      display: flex;
-    }
-
-    .calib-cancel {
-      background: transparent;
-      border: none;
-      color: var(--text-secondary);
-      font-family: var(--font-sans);
-      font-size: 12px;
-      font-weight: 500;
-      cursor: pointer;
-      padding: 2px 6px;
-      border-radius: 4px;
-      transition: color 120ms var(--ease), background-color 120ms var(--ease);
-    }
-
-    .calib-cancel:hover {
-      color: var(--text-primary);
-      background: rgba(255, 255, 255, 0.08);
-    }
-
-    /* Custom video control bar */
-    .player-bar {
-      background: var(--surface);
-      border-top: 1px solid var(--hairline);
-      padding: 6px 12px 8px;
-      display: none;
-      flex-direction: column;
-      gap: 6px;
-      user-select: none;
-    }
-
-    .player[data-loaded="true"] .player-bar {
-      display: flex;
-    }
-
-    .seek-wrap {
-      position: relative;
-      height: 14px;
-      display: flex;
-      align-items: center;
-      cursor: pointer;
-    }
-
-    .seek-track {
-      position: relative;
-      width: 100%;
-      height: 3px;
-      border-radius: 99px;
-      background: rgba(255, 255, 255, 0.12);
-      overflow: hidden;
-    }
-
-    .seek-wrap:hover .seek-track {
-      height: 5px;
-    }
-
-    .seek-fill {
-      position: absolute;
-      top: 0;
-      left: 0;
-      bottom: 0;
-      width: 0%;
-      background: var(--text-primary);
-      border-radius: 99px;
-    }
-
-    .controls-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-    }
-
-    .controls-left,
-    .controls-right {
-      display: flex;
-      align-items: center;
-      gap: 4px;
-    }
-
-    .ctrl-btn {
-      width: 28px;
-      height: 28px;
-      border-radius: 6px;
-      border: none;
-      background: transparent;
-      color: var(--text-secondary);
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      cursor: pointer;
-      transition: background-color 120ms var(--ease), color 120ms var(--ease);
-    }
-
-    .ctrl-btn:hover {
-      background: var(--surface-2);
-      color: var(--text-primary);
-    }
-
-    .ctrl-btn:focus-visible {
-      outline: 2px solid var(--accent);
-      outline-offset: 1px;
-    }
-
-    .ctrl-btn svg {
-      width: 15px;
-      height: 15px;
-    }
-
-    .ctrl-rate {
-      width: auto;
-      padding: 0 7px;
-      font-family: var(--font-mono);
-      font-variant-numeric: tabular-nums;
-      font-size: 11px;
-      font-weight: 500;
-    }
-
-    .time-readout {
-      font-size: 11.5px;
-      color: var(--text-secondary);
-      margin-left: 6px;
-      white-space: nowrap;
-    }
-
-    .time-sep {
-      color: var(--text-muted);
-      margin: 0 3px;
-    }
-
-    .volume-group {
-      display: flex;
-      align-items: center;
-      gap: 4px;
-    }
-
-    input.vol-slider {
-      -webkit-appearance: none;
-      appearance: none;
-      width: 60px;
-      height: 3px;
-      border-radius: 99px;
-      background: rgba(255, 255, 255, 0.16);
-      outline: none;
-      cursor: pointer;
-    }
-
-    input.vol-slider::-webkit-slider-thumb {
-      -webkit-appearance: none;
-      appearance: none;
-      width: 10px;
-      height: 10px;
-      border-radius: 50%;
-      background: var(--text-primary);
-      cursor: pointer;
-    }
-
-    input.vol-slider::-moz-range-thumb {
-      width: 10px;
-      height: 10px;
-      border: none;
-      border-radius: 50%;
-      background: var(--text-primary);
-      cursor: pointer;
-    }
-
-    /* Visual analysis progress bar under video */
-    .analysis-progress {
-      margin-top: 10px;
-      display: none;
-      flex-direction: column;
-      gap: 6px;
-    }
-
-    .analysis-progress.visible {
-      display: flex;
-    }
-
-    .analysis-progress-head {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      font-size: 12px;
-      color: var(--text-secondary);
-    }
-
-    .analysis-progress-eta {
-      color: var(--text-muted);
-    }
-
-    .analysis-progress-track {
-      width: 100%;
-      height: 4px;
-      border-radius: 99px;
-      background: var(--surface-2);
-      overflow: hidden;
-    }
-
-    .analysis-progress-fill {
-      height: 100%;
-      width: 0%;
-      border-radius: 99px;
-      background: var(--accent);
-      transition: width 240ms var(--ease);
-    }
-
-    /* Right tactical panel — larger pitch, tighter spacing */
-    aside.panel {
-      border-left: 1px solid var(--hairline);
-      padding: 16px;
-      display: flex;
-      flex-direction: column;
-      gap: 16px;
-      overflow-y: auto;
-      min-height: 0;
-    }
-
-    .panel-section {
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-    }
-
-    .panel-section + .panel-section {
-      padding-top: 16px;
-      border-top: 1px solid var(--hairline);
-    }
-
-    .section-head {
-      display: flex;
-      align-items: baseline;
-      justify-content: space-between;
-      gap: 12px;
-    }
-
-    .section-title {
-      font-size: 13px;
-      font-weight: 500;
-      color: var(--text-primary);
-    }
-
-    .section-meta {
-      font-size: 11.5px;
-      color: var(--text-muted);
-    }
-
-    canvas#radarCanvas {
-      width: 100%;
-      aspect-ratio: 113 / 76;
-      border-radius: 10px;
-      display: block;
-      background: #17251c;
-      border: 1px solid transparent;
-      transition: border-color 120ms var(--ease);
-    }
-
-    canvas#radarCanvas.low-confidence {
-      border: 1px dashed rgba(232, 120, 109, 0.55);
-    }
-
-    /* Tactical overlay toggles above 2D radar */
-    .radar-toggles {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 6px;
-    }
-
-    .toggle-chip {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      height: 24px;
-      padding: 0 8px;
-      border-radius: 6px;
-      border: 1px solid var(--hairline);
-      background: var(--surface);
-      color: var(--text-secondary);
-      font-size: 11.5px;
-      font-weight: 500;
-      cursor: pointer;
-      user-select: none;
-      transition: background-color 120ms var(--ease), border-color 120ms var(--ease), color 120ms var(--ease);
-    }
-
-    .toggle-chip:hover {
-      background: var(--surface-2);
-      color: var(--text-primary);
-    }
-
-    .toggle-chip input[type="checkbox"] {
-      accent-color: var(--accent);
-      width: 12px;
-      height: 12px;
-      margin: 0;
-      cursor: pointer;
-    }
-
-    .toggle-chip:has(input:checked) {
-      border-color: var(--hairline-strong);
-      color: var(--text-primary);
-    }
-
-    .pitch-control-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      font-size: 12px;
-      color: var(--text-secondary);
-    }
-
-    .conf-high { color: var(--status-done); }
-    .conf-mid { color: var(--team-gk); }
-    .conf-low { color: var(--status-err); }
-
-    /* Legend */
-    .legend {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 14px;
-      font-size: 12px;
-      color: var(--text-secondary);
-    }
-
-    .legend-item {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-    }
-
-    .dot {
-      width: 8px;
-      height: 8px;
-      border-radius: 50%;
-      flex-shrink: 0;
-    }
-
-    .dot.home { background: var(--team-home); }
-    .dot.away { background: var(--team-away); }
-    .dot.gk { background: var(--team-gk); }
-    .dot.ball { background: #f5f5f5; box-shadow: inset 0 0 0 1px rgba(12, 13, 15, 0.6); }
-
-    /* Live stats definition list */
-    dl.stats-list {
-      display: flex;
-      flex-direction: column;
-    }
-
-    .stat-row {
-      height: 30px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      border-bottom: 1px solid var(--hairline);
-    }
-
-    .stat-row:last-child {
-      border-bottom: none;
-    }
-
-    .stat-row dt {
-      font-size: 12px;
-      color: var(--text-secondary);
-    }
-
-    .stat-row dd {
-      font-size: 12px;
-      color: var(--text-primary);
-      text-align: right;
-    }
-
-    .stat-home { color: var(--team-home); }
-    .stat-away { color: var(--team-away); }
-    .stat-sep { color: var(--text-muted); margin: 0 4px; }
-
-    /* Run info */
-    .run-info {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      font-size: 12px;
-      color: var(--text-muted);
-    }
-
-    .run-info-item {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-    }
-
-    .run-info-val {
-      color: var(--text-secondary);
-    }
-
-    /* Status bar */
-    footer.statusbar {
-      height: 32px;
-      padding: 0 16px;
-      border-top: 1px solid var(--hairline);
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 16px;
-      font-size: 12px;
-      background: var(--bg);
-    }
-
-    .status-left {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      min-width: 0;
-    }
-
-    .status-dot {
-      width: 6px;
-      height: 6px;
-      border-radius: 50%;
-      background: var(--text-muted);
-      flex-shrink: 0;
-      transition: background-color 120ms var(--ease);
-    }
-
-    .status-dot.working { background: var(--accent); }
-    .status-dot.done { background: var(--status-done); }
-    .status-dot.error { background: var(--status-err); }
-
-    #statusText {
-      color: var(--text-secondary);
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-
-    #telemetryText {
-      color: var(--text-muted);
-      white-space: nowrap;
-      flex-shrink: 0;
-    }
-
-    /* Responsive stack below 1080px */
-    @media (max-width: 1080px) {
-      body {
-        height: auto;
-        min-height: 100vh;
-        grid-template-rows: 48px auto 32px;
-        overflow: auto;
-      }
-
-      main.workspace {
-        grid-template-columns: 1fr;
-        overflow: visible;
-      }
-
-      aside.panel {
-        border-left: none;
-        border-top: 1px solid var(--hairline);
-        overflow: visible;
-      }
-    }
-  </style>
+  <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
-  <header class="topbar">
+  <header class="topbar" id="topbar" data-step="empty">
     <div class="brand-group" id="brandGroup">
       <div class="brand">
-        <svg class="brand-mark" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
-          <rect x="1.5" y="2.5" width="13" height="11" rx="2" />
-          <line x1="8" y1="2.5" x2="8" y2="13.5" />
-        </svg>
+        <img class="brand-mark" src="/img.png" alt="" aria-hidden="true" />
         <span class="brand-name">PitchVision</span>
       </div>
       <span class="clip-divider">/</span>
@@ -910,14 +36,13 @@
         <svg class="nav-check" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <polyline points="3.5 8.5 6.5 11.5 12.5 5" />
         </svg>
-        <span id="calibBtnLabel">Re-anchor Pitch</span>
-        <span class="nav-meta" id="calibProgress" style="display:none;">0/4</span>
+        <span id="calibBtnLabel">Calibrate</span>
+        <span class="nav-meta" id="calibProgress" style="display:none;">0 points</span>
       </button>
 
-      <select id="qualitySelect" class="nav-select" aria-label="Analysis quality mode">
-        <option value="fast" selected>Fast (Laptop CPU - 560px)</option>
-        <option value="accurate">Accurate (768px)</option>
-      </select>
+      <button type="button" id="analyzeBtn" class="nav-btn primary" disabled>
+        <span id="analyzeBtnLabel">Analyze</span>
+      </button>
 
       <button type="button" id="exportBtn" class="nav-btn" disabled>
         <svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -927,10 +52,6 @@
         </svg>
         <span>Export JSON</span>
       </button>
-
-      <button type="button" id="analyzeBtn" class="nav-btn primary" disabled>
-        <span>Analyze</span>
-      </button>
     </div>
   </header>
 
@@ -938,9 +59,13 @@
     <section class="stage" aria-label="Match video">
       <div class="player" id="player" data-loaded="false">
         <div class="video-wrap" id="videoWrap" data-empty="true">
-          <div class="calib-banner" id="calibBanner" role="status">
-            <span id="calibBannerText">Click corner 1 of 4 · top-left</span>
-            <button type="button" class="calib-cancel" id="calibCancelBtn">Cancel</button>
+          <div class="calib-banner" id="calibBanner" role="group" aria-label="Pitch calibration">
+            <span id="calibBannerText" aria-live="polite">Click a video point first; then adjust its numbered pitch point if needed.</span>
+            <div class="calib-actions">
+              <button type="button" class="calib-cancel" id="calibUndoBtn" disabled>Undo</button>
+              <button type="button" class="calib-apply" id="calibApplyBtn" disabled>Apply</button>
+              <button type="button" class="calib-cancel" id="calibCancelBtn">Cancel</button>
+            </div>
           </div>
 
           <div class="dropzone" id="dropzone" tabindex="0" role="button" aria-label="Upload match clip">
@@ -1018,72 +143,104 @@
           </div>
         </div>
       </div>
-
-      <div class="analysis-progress" id="analysisProgress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
-        <div class="analysis-progress-head">
-          <span class="mono" id="progressLabel">Analyzing · 0%</span>
-          <span class="analysis-progress-eta mono" id="progressEta">ETA: —</span>
-        </div>
-        <div class="analysis-progress-track">
-          <div class="analysis-progress-fill" id="progressFill"></div>
-        </div>
+      <div class="radar-toggles stage-toggles" role="group" aria-label="Tactical overlays">
+        <label class="toggle-chip">
+          <input type="checkbox" id="toggleVoronoi" />
+          <span>
+            <svg class="toggle-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true">
+              <path d="M3 3h10v10H3z" /><path d="M8 3v10M3 8h10" /><circle cx="8" cy="8" r="1.2" fill="currentColor" />
+            </svg>
+            Space control
+          </span>
+        </label>
+        <label class="toggle-chip">
+          <input type="checkbox" id="toggleDefLines" />
+          <span>
+            <svg class="toggle-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" aria-hidden="true">
+              <path d="M3 4h10M3 8h10M3 12h10" /><circle cx="5" cy="4" r="1.2" fill="currentColor" /><circle cx="11" cy="8" r="1.2" fill="currentColor" /><circle cx="6" cy="12" r="1.2" fill="currentColor" />
+            </svg>
+            Defensive lines
+          </span>
+        </label>
+        <label class="toggle-chip">
+          <input type="checkbox" id="toggleBallTrail" />
+          <span>
+            <svg class="toggle-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" aria-hidden="true">
+              <path d="M2 5h4M1 8h4M2 11h4" /><circle cx="10.5" cy="8" r="3.5" />
+            </svg>
+            Ball trail
+          </span>
+        </label>
+        <label class="toggle-chip">
+          <input type="checkbox" id="toggleLabels" />
+          <span>
+            <svg class="toggle-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" aria-hidden="true">
+              <circle cx="8" cy="5" r="2.5" /><path d="M3 14c.4-2.7 2-4 5-4s4.6 1.3 5 4" />
+            </svg>
+            Player labels
+          </span>
+        </label>
       </div>
     </section>
 
     <aside class="panel" aria-label="Tactical telemetry">
-      <div class="panel-section">
-        <div class="section-head">
-          <h2 class="section-title">Tactical view</h2>
-          <span class="section-meta mono">105 × 68 m</span>
+      <canvas id="radarCanvas" aria-label="Interactive 2D pitch radar"></canvas>
+      <div class="analysis-tabs">
+        <div class="tab-list" role="tablist" aria-label="Analysis views">
+          <button type="button" class="analysis-tab active" id="matchTab" role="tab" aria-selected="true" aria-controls="matchTabPanel" data-tab="match">Match</button>
+          <button type="button" class="analysis-tab" id="playersTab" role="tab" aria-selected="false" aria-controls="playersTabPanel" data-tab="players">Players</button>
+          <button type="button" class="analysis-tab" id="playerDetailTab" role="tab" aria-selected="false" aria-controls="playerDetailTabPanel" data-tab="detail">Player Detail</button>
         </div>
-        <div class="radar-toggles" role="group" aria-label="Tactical overlays">
-          <label class="toggle-chip"><input type="checkbox" id="toggleVoronoi" checked /><span>Voronoi Space Control</span></label>
-          <label class="toggle-chip"><input type="checkbox" id="toggleDefLines" checked /><span>Defensive Lines</span></label>
-          <label class="toggle-chip"><input type="checkbox" id="toggleBallTrail" checked /><span>Ball Trail (1.5s)</span></label>
-          <label class="toggle-chip"><input type="checkbox" id="toggleLabels" checked /><span>Player IDs &amp; Speed</span></label>
-        </div>
-        <canvas id="radarCanvas"></canvas>
-        <div class="pitch-control-row">
-          <span class="mono" id="pitchControlText">Pitch Control: —</span>
-        </div>
-        <div class="legend">
-          <span class="legend-item"><span class="dot home"></span>Home</span>
-          <span class="legend-item"><span class="dot away"></span>Away</span>
-          <span class="legend-item"><span class="dot gk"></span>Goalkeeper / Ref</span>
-          <span class="legend-item"><span class="dot ball"></span>Ball</span>
-        </div>
-      </div>
 
-      <div class="panel-section">
-        <dl class="stats-list">
-          <div class="stat-row">
-            <dt>Players tracked</dt>
-            <dd class="mono" id="statPlayers">—</dd>
+        <section class="tab-panel" id="matchTabPanel" role="tabpanel" aria-labelledby="matchTab">
+          <div class="team-headings" role="group" aria-label="Full-clip team comparison">
+            <span>HOME</span><span class="team-period">FULL CLIP</span><span>AWAY</span>
           </div>
-          <div class="stat-row">
-            <dt>In possession</dt>
-            <dd class="mono" id="statPossession">—</dd>
+          <p class="empty-state" id="matchEmpty">Analyze a clip to see team comparisons.</p>
+          <div class="match-summary" id="matchSummarySection" hidden>
+            <div class="comparison-list" id="matchMetrics"></div>
           </div>
-          <div class="stat-row">
-            <dt>Top speed</dt>
-            <dd class="mono" id="statSpeed">—</dd>
+          <div class="pitch-control-row" role="group" aria-label="Current-frame pitch control">
+            <span class="comparison-home pitch-control-home mono" id="pitchControlHome" aria-label="Home current-frame pitch control">—%</span>
+            <span class="pitch-control-label" id="pitchControlText">Current frame</span>
+            <span class="comparison-away pitch-control-away mono" id="pitchControlAway" aria-label="Away current-frame pitch control">—%</span>
           </div>
-          <div class="stat-row">
-            <dt>Homography Confidence</dt>
-            <dd class="mono" id="statHomography">—</dd>
-          </div>
-          <div class="stat-row">
-            <dt>Timestamp</dt>
-            <dd class="mono" id="statTime">00:00.0</dd>
-          </div>
-        </dl>
-      </div>
+        </section>
 
-      <div class="panel-section">
-        <div class="run-info">
-          <span class="run-info-item">Device <span class="run-info-val mono" id="deviceBadge">—</span></span>
-          <span class="run-info-item">Stride <span class="run-info-val mono" id="strideBadge">—</span></span>
-          <span class="run-info-item">Frames <span class="run-info-val mono" id="framesBadge">—</span></span>
+        <section class="tab-panel" id="playersTabPanel" role="tabpanel" aria-labelledby="playersTab" hidden>
+          <p class="empty-state" id="playersEmpty">Tracked players will appear here after analysis.</p>
+          <div class="players-table-wrap">
+            <table class="players-table">
+              <thead>
+                <tr><th>Player</th><th>Top km/h</th><th>Avg km/h</th><th>Distance m</th></tr>
+              </thead>
+              <tbody id="playersTable"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="tab-panel" id="playerDetailTabPanel" role="tabpanel" aria-labelledby="playerDetailTab" hidden>
+          <p class="empty-state" id="playerDetailEmpty">Select a player on the video, radar, or Players list.</p>
+          <div class="player-detail" id="selectedPlayerSection" hidden>
+            <div class="detail-heading">
+              <span class="player-team-dot" id="selectedPlayerDot"></span>
+              <span class="mono" id="selectedPlayerId">—</span>
+              <span id="selectedPlayerTeam">—</span>
+            </div>
+            <dl class="detail-grid">
+              <div><dt>Current speed</dt><dd class="mono" id="selectedPlayerSpeed">—</dd></div>
+              <div><dt>Top speed</dt><dd class="mono" id="selectedPlayerPeakSpeed">—</dd></div>
+              <div><dt>Average speed</dt><dd class="mono" id="selectedPlayerAverageSpeed">—</dd></div>
+              <div><dt>Distance</dt><dd class="mono" id="selectedPlayerDistance">—</dd></div>
+            </dl>
+          </div>
+        </section>
+
+        <div hidden aria-hidden="true">
+          <span id="statPlayers">—</span>
+          <span id="statPossession">—</span>
+          <span id="statSpeed">—</span>
+          <span id="statTime">00:00.0</span>
         </div>
       </div>
     </aside>
@@ -1094,19 +251,48 @@
       <span class="status-dot" id="statusDot" aria-hidden="true"></span>
       <span id="statusText" class="mono">Upload a match clip to start</span>
     </div>
-    <span id="telemetryText" class="mono"></span>
+    <div class="system-metrics" aria-label="Analysis system status">
+      <span class="system-item">Device <b class="mono" id="deviceBadge">—</b></span>
+      <span class="system-item">Stride <b class="mono" id="strideBadge">—</b></span>
+      <span class="system-item">Frames <b class="mono" id="framesBadge">—</b></span>
+      <span class="system-item">Homography <b class="mono" id="statHomography">—</b></span>
+      <span id="telemetryText" class="mono"></span>
+    </div>
+    <div class="status-controls">
+      <div class="pitch-dimensions mono" id="pitchDimensionsLabel" aria-label="Pitch dimensions">
+        <input id="pitchLength" type="number" min="0.1" step="0.1" value="105" aria-label="Pitch length in metres" />
+        <span aria-hidden="true">×</span>
+        <input id="pitchWidth" type="number" min="0.1" step="0.1" value="68" aria-label="Pitch width in metres" />
+        <span>m</span>
+      </div>
+      <select id="qualitySelect" class="nav-select" aria-label="Analysis quality mode">
+        <option value="fast" selected>Fast · 560px</option>
+        <option value="accurate">Accurate · 768px</option>
+      </select>
+      <label class="footer-force" title="Ignore cached detections and tracks for this run">
+        <input type="checkbox" id="forceReprocess" />
+        <span>Fresh</span>
+      </label>
+      <button type="button" class="footer-link" id="recalibrateBtn" hidden>Recalibrate</button>
+      <button type="button" class="footer-link" id="changeClipBtn" hidden>Change clip</button>
+    </div>
   </footer>
 
   <script>
+    const topbar = document.getElementById("topbar");
     const fileInput = document.getElementById("fileInput");
     const brandGroup = document.getElementById("brandGroup");
     const clipName = document.getElementById("clipName");
     const calibBtn = document.getElementById("calibBtn");
     const calibBtnLabel = document.getElementById("calibBtnLabel");
+    const analyzeBtnLabel = document.getElementById("analyzeBtnLabel");
     const calibProgress = document.getElementById("calibProgress");
     const qualitySelect = document.getElementById("qualitySelect");
+    const forceReprocess = document.getElementById("forceReprocess");
     const exportBtn = document.getElementById("exportBtn");
     const analyzeBtn = document.getElementById("analyzeBtn");
+    const recalibrateBtn = document.getElementById("recalibrateBtn");
+    const changeClipBtn = document.getElementById("changeClipBtn");
     const analysisProgress = document.getElementById("analysisProgress");
     const progressLabel = document.getElementById("progressLabel");
     const progressEta = document.getElementById("progressEta");
@@ -1117,6 +303,8 @@
     const calibBanner = document.getElementById("calibBanner");
     const calibBannerText = document.getElementById("calibBannerText");
     const calibCancelBtn = document.getElementById("calibCancelBtn");
+    const calibUndoBtn = document.getElementById("calibUndoBtn");
+    const calibApplyBtn = document.getElementById("calibApplyBtn");
     const video = document.getElementById("video");
     const arCanvas = document.getElementById("arCanvas");
     const arCtx = arCanvas.getContext("2d");
@@ -1151,36 +339,98 @@
     const statSpeed = document.getElementById("statSpeed");
     const statHomography = document.getElementById("statHomography");
     const statTime = document.getElementById("statTime");
+    const selectedPlayerSection = document.getElementById("selectedPlayerSection");
+    const selectedPlayerIdText = document.getElementById("selectedPlayerId");
+    const selectedPlayerTeamText = document.getElementById("selectedPlayerTeam");
+    const selectedPlayerSpeedText = document.getElementById("selectedPlayerSpeed");
+    const selectedPlayerPeakSpeedText = document.getElementById("selectedPlayerPeakSpeed");
+    const selectedPlayerAverageSpeedText = document.getElementById("selectedPlayerAverageSpeed");
+    const selectedPlayerDistanceText = document.getElementById("selectedPlayerDistance");
+    const selectedPlayerDot = document.getElementById("selectedPlayerDot");
+    const playerDetailEmpty = document.getElementById("playerDetailEmpty");
+    const matchEmpty = document.getElementById("matchEmpty");
+    const playersEmpty = document.getElementById("playersEmpty");
+    const matchSummarySection = document.getElementById("matchSummarySection");
+    const matchMetrics = document.getElementById("matchMetrics");
+    const playersTable = document.getElementById("playersTable");
+    const tabButtons = [...document.querySelectorAll(".analysis-tab")];
+    const tabPanels = [...document.querySelectorAll(".tab-panel")];
 
     const toggleVoronoi = document.getElementById("toggleVoronoi");
     const toggleDefLines = document.getElementById("toggleDefLines");
     const toggleBallTrail = document.getElementById("toggleBallTrail");
     const toggleLabels = document.getElementById("toggleLabels");
     const pitchControlText = document.getElementById("pitchControlText");
+    const pitchControlHome = document.getElementById("pitchControlHome");
+    const pitchControlAway = document.getElementById("pitchControlAway");
+    const pitchLengthInput = document.getElementById("pitchLength");
+    const pitchWidthInput = document.getElementById("pitchWidth");
+    const pitchDimensionsLabel = document.getElementById("pitchDimensionsLabel");
 
     let currentJob = null;
     let trackingData = null;
     let calibrating = false;
     let clickedPoints = [];
+    let selectedPitchPoints = [];
+    let selectedLandmarkIds = [];
+    let activeCalibrationPointIndex = null;
+    let draggingCalibrationPointIndex = null;
+    let calibrationPointerId = null;
+    let calibrationDragStart = null;
+    let calibrationDragMoved = false;
+    let calibrationEstimate = null;
+    let calibrationRequestSequence = 0;
+    let calibrationRequestInProgress = false;
+    let previousCalibration = null;
     let anchorTimeSec = 0;
+    let selectedPlayerId = null;
+    let playerPeakSpeeds = new Map();
+    let playerSummaryStats = new Map();
+    let calibrationApplied = false;
+    let analysisInProgress = false;
     let loopRunning = false;
     let progressTimer = null;
+    let voronoiState = null;
+    const SESSION_JOB_KEY = "pitchvision.lastJob.v1";
+
+    function saveSessionJob() {
+      if (!currentJob) return;
+      try {
+        sessionStorage.setItem(SESSION_JOB_KEY, JSON.stringify({
+          job_id: currentJob.job_id,
+          quality_mode: qualitySelect.value,
+          pitch_length_m: pitchLengthInput.valueAsNumber,
+          pitch_width_m: pitchWidthInput.valueAsNumber,
+          image_points: clickedPoints,
+          pitch_points: selectedPitchPoints,
+          landmark_ids: selectedLandmarkIds,
+          auto_calibration: calibrationEstimate,
+          anchor_time_sec: anchorTimeSec,
+          calibration_applied: calibrationApplied,
+        }));
+      } catch (error) {
+        setStatus(`Could not save this session for refresh: ${error.message}`, "error");
+      }
+    }
+
+    function hasCompleteCalibrationPairs() {
+      return clickedPoints.length >= 4
+        && clickedPoints.length === selectedPitchPoints.length
+        && selectedPitchPoints.every(Array.isArray);
+    }
 
     const RATES = [1, 0.5, 0.25, 1.5, 2];
     let rateIdx = 0;
 
-    const DEFAULT_PITCH_PTS = [[0, 0], [105, 0], [105, 68], [0, 68]];
-    const CORNER_NAMES = ["top-left", "top-right", "bottom-right", "bottom-left"];
-
-    const PITCH_W = 105;
-    const PITCH_H = 68;
+    let PITCH_W = 105;
+    let PITCH_H = 68;
     const PITCH_MARGIN = 4;
-    const WORLD_W = PITCH_W + PITCH_MARGIN * 2; // 113
-    const WORLD_H = PITCH_H + PITCH_MARGIN * 2; // 76
+    let WORLD_W = PITCH_W + PITCH_MARGIN * 2;
+    let WORLD_H = PITCH_H + PITCH_MARGIN * 2;
 
     const TEAM_COLORS = {
-      HOME: "#5fa8e8",
-      AWAY: "#e8786d",
+      HOME: "#38bdf8",
+      AWAY: "#f87171",
       GOALKEEPER: "#d8c46a",
       REFEREE: "#9a9aa2",
       UNKNOWN: "#d8c46a",
@@ -1200,6 +450,133 @@
       statusText.textContent = message;
       statusDot.className = "status-dot" + (state !== "idle" ? ` ${state}` : "");
     }
+
+    function updateWorkflowUI() {
+      const hasJob = Boolean(currentJob);
+      const step = !hasJob
+        ? "empty"
+        : calibrating
+          ? "calibrating"
+          : analysisInProgress
+            ? "analyzing"
+            : trackingData
+              ? "analyzed"
+              : calibrationApplied
+                ? "ready"
+                : "needs-calibration";
+
+      topbar.dataset.step = step;
+      player.classList.toggle("calibrating", calibrating);
+      calibBtn.classList.toggle("primary", step === "needs-calibration");
+      calibBtn.classList.toggle("active", calibrating);
+      calibBtnLabel.textContent = "Calibrate";
+      analyzeBtnLabel.textContent = analysisInProgress ? "Analyzing…" : "Analyze";
+      calibBtn.disabled = !hasJob || analysisInProgress;
+      const hasConfirmedCalibration = calibrationApplied && hasCompleteCalibrationPairs();
+      analyzeBtn.disabled = !hasJob || !hasConfirmedCalibration || analysisInProgress || Boolean(trackingData);
+      exportBtn.disabled = !trackingData || analysisInProgress;
+      qualitySelect.hidden = !hasJob;
+      forceReprocess.closest("label").hidden = !hasJob;
+      recalibrateBtn.hidden = !hasJob || calibrating;
+      changeClipBtn.hidden = !hasJob || calibrating;
+      recalibrateBtn.disabled = analysisInProgress;
+      changeClipBtn.disabled = analysisInProgress;
+    }
+
+    function fitVideoFrame(width, height) {
+      const stage = document.querySelector(".stage");
+      if (!currentJob || !width || !height || !stage) return;
+      const workspace = document.querySelector(".workspace");
+      workspace.style.gridTemplateColumns = "";
+      const toggles = document.querySelector(".stage-toggles");
+      const stageGap = parseFloat(getComputedStyle(stage).rowGap) || 0;
+      const availableWidth = Math.max(1, stage.clientWidth);
+      const availableHeight = Math.max(
+        1,
+        stage.clientHeight - toggles.offsetHeight - stageGap,
+      );
+      const scale = Math.min(availableWidth / width, availableHeight / height);
+      const frameWidth = Math.round(width * scale);
+      const frameHeight = frameWidth * height / width;
+      videoWrap.style.aspectRatio = `${width} / ${height}`;
+      videoWrap.style.width = `${frameWidth}px`;
+      videoWrap.style.height = `${frameHeight}px`;
+      player.style.width = `${frameWidth}px`;
+      toggles.style.width = `${frameWidth}px`;
+      if (window.matchMedia("(min-width: 761px)").matches) {
+        workspace.style.gridTemplateColumns = `${frameWidth}px minmax(0, 1fr)`;
+      }
+      fitRadarCanvas();
+    }
+
+    function fitEmptyStage() {
+      if (currentJob) return;
+      const workspace = document.querySelector(".workspace");
+      workspace.style.gridTemplateColumns = "";
+      const stage = document.querySelector(".stage");
+      const toggles = document.querySelector(".stage-toggles");
+      const stageGap = parseFloat(getComputedStyle(stage).rowGap) || 0;
+      const width = Math.max(1, stage.clientWidth);
+      const height = Math.max(
+        1,
+        stage.clientHeight - toggles.offsetHeight - stageGap,
+      );
+      const scale = Math.min(width / 16, height / 9);
+      const frameWidth = 16 * scale;
+      const frameHeight = 9 * scale;
+      videoWrap.style.width = `${frameWidth}px`;
+      videoWrap.style.height = `${frameHeight}px`;
+      player.style.width = `${frameWidth}px`;
+      toggles.style.width = `${frameWidth}px`;
+    }
+
+    function fitRadarCanvas() {
+      const panel = radarCanvas.parentElement;
+      if (!panel) return;
+      const panelStyle = getComputedStyle(panel);
+      const horizontalPadding = parseFloat(panelStyle.paddingLeft) + parseFloat(panelStyle.paddingRight);
+      const availableWidth = Math.max(1, panel.clientWidth - horizontalPadding);
+      const targetHeight = Math.min(360, Math.max(180, window.innerHeight * 0.4));
+      const scale = Math.min(targetHeight / WORLD_H, availableWidth / WORLD_W);
+      radarCanvas.style.width = `${WORLD_W * scale}px`;
+      radarCanvas.style.height = `${WORLD_H * scale}px`;
+      radarCanvas.style.aspectRatio = `${WORLD_W} / ${WORLD_H}`;
+    }
+
+    function selectAnalysisTab(tabName) {
+      for (const button of tabButtons) {
+        const selected = button.dataset.tab === tabName;
+        button.classList.toggle("active", selected);
+        button.setAttribute("aria-selected", String(selected));
+        button.tabIndex = selected ? 0 : -1;
+      }
+      for (const panel of tabPanels) {
+        const panelId = tabName === "detail" ? "playerDetailTabPanel" : `${tabName}TabPanel`;
+        panel.hidden = panel.id !== panelId;
+      }
+    }
+
+    for (const button of tabButtons) {
+      button.addEventListener("click", () => selectAnalysisTab(button.dataset.tab));
+      button.addEventListener("keydown", (event) => {
+        if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+        event.preventDefault();
+        const index = tabButtons.indexOf(button);
+        const direction = event.key === "ArrowRight" ? 1 : -1;
+        const next = tabButtons[(index + direction + tabButtons.length) % tabButtons.length];
+        selectAnalysisTab(next.dataset.tab);
+        next.focus();
+      });
+    }
+    selectAnalysisTab("match");
+
+    recalibrateBtn.addEventListener("click", () => calibBtn.click());
+    changeClipBtn.addEventListener("click", () => fileInput.click());
+    window.addEventListener("resize", () => {
+      if (currentJob) fitVideoFrame(currentJob.width, currentJob.height);
+      else fitEmptyStage();
+      fitRadarCanvas();
+    });
 
     function formatTime(sec) {
       if (!Number.isFinite(sec) || sec < 0) return "00:00.0";
@@ -1228,6 +605,203 @@
     function clamp(val, min, max) {
       return Math.max(min, Math.min(max, val));
     }
+
+    function buildPitchLandmarks(lengthM, widthM) {
+      const L = Number(lengthM);
+      const W = Number(widthM);
+      const center = [L / 2, W / 2];
+      const makeBox = (x1, x2, halfWidth) => [
+        [x1, W / 2 - halfWidth],
+        [x2, W / 2 - halfWidth],
+        [x2, W / 2 + halfWidth],
+        [x1, W / 2 + halfWidth],
+      ];
+      const circle = (cx, cy, radius) =>
+        Array.from({ length: 48 }, (_, index) => {
+          const angle = (index / 48) * Math.PI * 2;
+          return [cx + radius * Math.cos(angle), cy + radius * Math.sin(angle)];
+        });
+
+      return {
+        corners: [[0, 0], [L, 0], [L, W], [0, W]],
+        halfwayLine: [[L / 2, 0], [L / 2, W]],
+        center,
+        centerCircle: circle(center[0], center[1], 9.15),
+        penaltyAreas: [makeBox(0, 16.5, 20.16), makeBox(L - 16.5, L, 20.16)],
+        penaltySpots: [[11, W / 2], [L - 11, W / 2]],
+        goalAreas: [makeBox(0, 5.5, 9.16), makeBox(L - 5.5, L, 9.16)],
+      };
+    }
+
+    function buildCalibrationLandmarks(lengthM, widthM) {
+      const L = Number(lengthM);
+      const W = Number(widthM);
+      const centerX = L / 2;
+      const centerY = W / 2;
+      const points = [
+        { id: "corner-0-0", label: "Pitch corner · x=0, y=0", point: [0, 0] },
+        { id: "corner-L-0", label: "Pitch corner · x=L, y=0", point: [L, 0] },
+        { id: "corner-L-W", label: "Pitch corner · x=L, y=W", point: [L, W] },
+        { id: "corner-0-W", label: "Pitch corner · x=0, y=W", point: [0, W] },
+        { id: "halfway-0", label: "Halfway line · y=0", point: [centerX, 0] },
+        { id: "halfway-W", label: "Halfway line · y=W", point: [centerX, W] },
+        { id: "center", label: "Center spot", point: [centerX, centerY] },
+        { id: "penalty-0", label: "Penalty spot · x=11", point: [11, centerY] },
+        { id: "penalty-L", label: "Penalty spot · x=L−11", point: [L - 11, centerY] },
+      ];
+
+      const addBoxCorners = (prefix, x1, x2, halfWidth, label) => {
+        points.push(
+          { id: `${prefix}-near-top`, label: `${label} corner · x=${x1.toFixed(1)}, y=${(centerY - halfWidth).toFixed(1)}`, point: [x1, centerY - halfWidth] },
+          { id: `${prefix}-far-top`, label: `${label} corner · x=${x2.toFixed(1)}, y=${(centerY - halfWidth).toFixed(1)}`, point: [x2, centerY - halfWidth] },
+          { id: `${prefix}-far-bottom`, label: `${label} corner · x=${x2.toFixed(1)}, y=${(centerY + halfWidth).toFixed(1)}`, point: [x2, centerY + halfWidth] },
+          { id: `${prefix}-near-bottom`, label: `${label} corner · x=${x1.toFixed(1)}, y=${(centerY + halfWidth).toFixed(1)}`, point: [x1, centerY + halfWidth] },
+        );
+      };
+      addBoxCorners("left-penalty", 0, 16.5, 20.16, "Left penalty-area");
+      addBoxCorners("right-penalty", L - 16.5, L, 20.16, "Right penalty-area");
+      addBoxCorners("left-goal", 0, 5.5, 9.16, "Left goal-area");
+      addBoxCorners("right-goal", L - 5.5, L, 9.16, "Right goal-area");
+
+      for (const [id, label, angle] of [
+        ["right", "Center-circle right", 0],
+        ["bottom-right", "Center-circle bottom-right", 45],
+        ["bottom", "Center-circle bottom", 90],
+        ["bottom-left", "Center-circle bottom-left", 135],
+        ["left", "Center-circle left", 180],
+        ["top-left", "Center-circle top-left", 225],
+        ["top", "Center-circle top", 270],
+        ["top-right", "Center-circle top-right", 315],
+      ]) {
+        const angleRadians = (angle / 180) * Math.PI;
+        points.push({
+          id: `center-circle-${id}`,
+          label,
+          point: [
+            centerX + 9.15 * Math.cos(angleRadians),
+            centerY + 9.15 * Math.sin(angleRadians),
+          ],
+        });
+      }
+      points.push(
+        { id: "left-penalty-arc-apex", label: "Left penalty-arc apex", point: [20.15, centerY] },
+        { id: "right-penalty-arc-apex", label: "Right penalty-arc apex", point: [L - 20.15, centerY] },
+      );
+
+      return points.filter(
+        ({ point }) => point[0] >= 0 && point[0] <= L && point[1] >= 0 && point[1] <= W
+      );
+    }
+
+    function syncCalibrationPitchPoints() {
+      const landmarks = new Map(
+        buildCalibrationLandmarks(PITCH_W, PITCH_H).map((landmark) => [landmark.id, landmark.point])
+      );
+      if (calibrationEstimate && Array.isArray(calibrationEstimate.points)) {
+        const matched = Array.from({ length: clickedPoints.length }, (_, index) => {
+          const estimate = calibrationEstimate.points[index];
+          if (!estimate) return null;
+          const { landmark_id, pitch_point } = estimate;
+          const point = landmarks.get(landmark_id);
+          return point
+            ? { id: landmark_id, point }
+            : (Array.isArray(pitch_point) ? { id: landmark_id, point: pitch_point } : null);
+        });
+        selectedPitchPoints = matched.map((entry) => entry?.point || null);
+        selectedLandmarkIds = matched.map((entry) => entry?.id || null);
+        return;
+      }
+
+      const validImagePoints = [];
+      const validPitchPoints = [];
+      const validLandmarkIds = [];
+      let removed = 0;
+      for (let index = 0; index < selectedLandmarkIds.length; index++) {
+        const point = landmarks.get(selectedLandmarkIds[index]);
+        if (!point) {
+          removed++;
+          continue;
+        }
+        validImagePoints.push(clickedPoints[index]);
+        validPitchPoints.push(point);
+        validLandmarkIds.push(selectedLandmarkIds[index]);
+      }
+      clickedPoints = validImagePoints;
+      selectedPitchPoints = validPitchPoints;
+      selectedLandmarkIds = validLandmarkIds;
+      if (removed && calibrating) {
+        setStatus("Calibration points outside the updated pitch dimensions were removed.", "error");
+      }
+    }
+
+    function getPitchDimensions(reportInvalid = true) {
+      const length = pitchLengthInput.valueAsNumber;
+      const width = pitchWidthInput.valueAsNumber;
+      const valid = Number.isFinite(length) && length > 0 && Number.isFinite(width) && width > 0;
+      pitchLengthInput.setCustomValidity(Number.isFinite(length) && length > 0 ? "" : "Enter a positive pitch length.");
+      pitchWidthInput.setCustomValidity(Number.isFinite(width) && width > 0 ? "" : "Enter a positive pitch width.");
+      if (!valid) {
+        if (reportInvalid) {
+          (length > 0 ? pitchWidthInput : pitchLengthInput).reportValidity();
+        }
+        return null;
+      }
+      return { length, width };
+    }
+
+    function applyPitchDimensions(length, width) {
+      PITCH_W = length;
+      PITCH_H = width;
+      WORLD_W = PITCH_W + PITCH_MARGIN * 2;
+      WORLD_H = PITCH_H + PITCH_MARGIN * 2;
+      syncCalibrationPitchPoints();
+      voronoiState = null;
+      pitchDimensionsLabel.setAttribute(
+        "aria-label",
+        `Pitch dimensions: ${PITCH_W} metres long and ${PITCH_H} metres wide`
+      );
+      fitRadarCanvas();
+      fitEmptyStage();
+      rebuildPitchCache();
+      drawPitchFrame(trackingData ? getNearestFrame(video.currentTime) : null);
+      saveSessionJob();
+    }
+
+    function setPitchDimensionsDisabled(disabled) {
+      pitchLengthInput.disabled = disabled;
+      pitchWidthInput.disabled = disabled;
+    }
+
+    function invalidateAnalysisForPitchDimensionChange() {
+      if (!trackingData) return;
+      trackingData = null;
+      exportBtn.disabled = true;
+      deviceBadge.textContent = "—";
+      strideBadge.textContent = "—";
+      framesBadge.textContent = "—";
+      resetLiveStats();
+      resetMatchSummary();
+      drawPitchFrame(null);
+      setStatus("Pitch dimensions changed · run analysis again", "idle");
+      updateWorkflowUI();
+    }
+
+    [pitchLengthInput, pitchWidthInput].forEach((input) => {
+      input.addEventListener("focus", () => input.select());
+      input.addEventListener("input", () => {
+        const dimensions = getPitchDimensions(false);
+        if (dimensions) {
+          if (trackingData && (
+            dimensions.length !== trackingData.pitch_length_m
+            || dimensions.width !== trackingData.pitch_width_m
+          )) {
+            invalidateAnalysisForPitchDimensionChange();
+          }
+          applyPitchDimensions(dimensions.length, dimensions.width);
+        }
+        saveSessionJob();
+      });
+    });
 
     /* ---------- Custom Video Player Controls ---------- */
 
@@ -1265,8 +839,8 @@
     }
 
     playBtn.addEventListener("click", togglePlay);
-    video.addEventListener("click", () => {
-      if (!calibrating) togglePlay();
+    video.addEventListener("click", (event) => {
+      if (!calibrating && !selectPlayerFromVideo(event)) togglePlay();
     });
 
     stopBtn.addEventListener("click", () => {
@@ -1333,8 +907,10 @@
     video.addEventListener("play", syncPlayUI);
     video.addEventListener("pause", syncPlayUI);
     video.addEventListener("ended", syncPlayUI);
+    video.addEventListener("durationchange", syncTimeUI);
     video.addEventListener("loadedmetadata", syncTimeUI);
     video.addEventListener("timeupdate", syncTimeUI);
+    qualitySelect.addEventListener("change", saveSessionJob);
 
     document.addEventListener("keydown", (e) => {
       if (!currentJob) return;
@@ -1387,6 +963,16 @@
       const scale = cssW / WORLD_W;
       const mx = (x) => (PITCH_MARGIN + x) * scale;
       const my = (y) => (PITCH_MARGIN + y) * scale;
+      const landmarks = buildPitchLandmarks(PITCH_W, PITCH_H);
+      const strokeClosedPolygon = (points) => {
+        ctx.beginPath();
+        points.forEach(([x, y], index) => {
+          if (index === 0) ctx.moveTo(mx(x), my(y));
+          else ctx.lineTo(mx(x), my(y));
+        });
+        ctx.closePath();
+        ctx.stroke();
+      };
 
       // Layer 1: Turf + mowing stripes
       const tCtx = turfCache.getContext("2d");
@@ -1409,7 +995,7 @@
       // Goals (2m deep x 7.32m wide)
       ctx.strokeStyle = "rgba(255, 255, 255, 0.35)";
       ctx.lineWidth = 1.5;
-      const goalY = 34 - 7.32 / 2;
+      const goalY = PITCH_H / 2 - 7.32 / 2;
       ctx.strokeRect(mx(-2), my(goalY), 2 * scale, 7.32 * scale);
       ctx.strokeRect(mx(PITCH_W), my(goalY), 2 * scale, 7.32 * scale);
 
@@ -1421,42 +1007,39 @@
       ctx.strokeRect(mx(0), my(0), PITCH_W * scale, PITCH_H * scale);
 
       ctx.beginPath();
-      ctx.moveTo(mx(52.5), my(0));
-      ctx.lineTo(mx(52.5), my(PITCH_H));
+      ctx.moveTo(mx(landmarks.halfwayLine[0][0]), my(landmarks.halfwayLine[0][1]));
+      ctx.lineTo(mx(landmarks.halfwayLine[1][0]), my(landmarks.halfwayLine[1][1]));
       ctx.stroke();
 
       ctx.beginPath();
-      ctx.arc(mx(52.5), my(34), 9.15 * scale, 0, Math.PI * 2);
+      landmarks.centerCircle.forEach(([x, y], index) => {
+        if (index === 0) ctx.moveTo(mx(x), my(y));
+        else ctx.lineTo(mx(x), my(y));
+      });
+      ctx.closePath();
       ctx.stroke();
 
       const spotR = Math.max(0.3 * scale, 1.8);
       ctx.beginPath();
-      ctx.arc(mx(52.5), my(34), spotR, 0, Math.PI * 2);
+      ctx.arc(mx(landmarks.center[0]), my(landmarks.center[1]), spotR, 0, Math.PI * 2);
       ctx.fill();
 
-      const penY = 34 - 40.32 / 2;
-      ctx.strokeRect(mx(0), my(penY), 16.5 * scale, 40.32 * scale);
-      ctx.strokeRect(mx(PITCH_W - 16.5), my(penY), 16.5 * scale, 40.32 * scale);
+      landmarks.penaltyAreas.forEach(strokeClosedPolygon);
+      landmarks.goalAreas.forEach(strokeClosedPolygon);
 
-      const goalAreaY = 34 - 18.32 / 2;
-      ctx.strokeRect(mx(0), my(goalAreaY), 5.5 * scale, 18.32 * scale);
-      ctx.strokeRect(mx(PITCH_W - 5.5), my(goalAreaY), 5.5 * scale, 18.32 * scale);
-
-      ctx.beginPath();
-      ctx.arc(mx(11), my(34), spotR, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.beginPath();
-      ctx.arc(mx(PITCH_W - 11), my(34), spotR, 0, Math.PI * 2);
-      ctx.fill();
+      landmarks.penaltySpots.forEach(([x, y]) => {
+        ctx.beginPath();
+        ctx.arc(mx(x), my(y), spotR, 0, Math.PI * 2);
+        ctx.fill();
+      });
 
       const arcAngle = Math.acos(5.5 / 9.15);
       ctx.beginPath();
-      ctx.arc(mx(11), my(34), 9.15 * scale, -arcAngle, arcAngle);
+      ctx.arc(mx(landmarks.penaltySpots[0][0]), my(landmarks.penaltySpots[0][1]), 9.15 * scale, -arcAngle, arcAngle);
       ctx.stroke();
 
       ctx.beginPath();
-      ctx.arc(mx(PITCH_W - 11), my(34), 9.15 * scale, Math.PI - arcAngle, Math.PI + arcAngle);
+      ctx.arc(mx(landmarks.penaltySpots[1][0]), my(landmarks.penaltySpots[1][1]), 9.15 * scale, Math.PI - arcAngle, Math.PI + arcAngle);
       ctx.stroke();
 
       const cornerR = 1 * scale;
@@ -1475,6 +1058,8 @@
       ctx.beginPath();
       ctx.arc(mx(0), my(PITCH_H), cornerR, Math.PI * 1.5, Math.PI * 2);
       ctx.stroke();
+
+      radarCanvas.style.aspectRatio = `${WORLD_W} / ${WORLD_H}`;
     }
 
     function drawVoronoiAndControl(ctx, frame, scale) {
@@ -1482,7 +1067,9 @@
         (p) => (p.team === "HOME" || p.team === "AWAY") && p.pitch_xy
       );
       if (!outfield.length) {
-        pitchControlText.textContent = "Pitch Control: —";
+        pitchControlHome.textContent = "—%";
+        pitchControlAway.textContent = "—%";
+        pitchControlText.textContent = "Current frame";
         return;
       }
 
@@ -1492,47 +1079,62 @@
       const cellH_px = cellH_m * scale;
       const offsetX = PITCH_MARGIN * scale;
       const offsetY = PITCH_MARGIN * scale;
+      const cellCount = VORONOI_COLS * VORONOI_ROWS;
+      if (!voronoiState || voronoiState.values.length !== cellCount) {
+        voronoiState = { values: new Float32Array(cellCount), timestamp: -Infinity };
+      }
 
-      let homeCells = 0;
-      let awayCells = 0;
-
-      for (let r = 0; r < VORONOI_ROWS; r++) {
-        const cy = (r + 0.5) * cellH_m;
-        const py = offsetY + r * cellH_px;
-        for (let c = 0; c < VORONOI_COLS; c++) {
-          const cx = (c + 0.5) * cellW_m;
-          let bestDistSq = Infinity;
-          let bestTeam = null;
-
-          for (let k = 0; k < outfield.length; k++) {
-            const p = outfield[k];
-            const dx = cx - p.pitch_xy[0];
-            const dy = cy - p.pitch_xy[1];
-            const dSq = dx * dx + dy * dy;
-            if (dSq < bestDistSq) {
-              bestDistSq = dSq;
-              bestTeam = p.team;
+      const time = Number(frame.timestamp_sec) || 0;
+      const movedBackwards = time < voronoiState.timestamp;
+      const longSeek = time - voronoiState.timestamp > 0.75;
+      const shouldUpdate = movedBackwards || longSeek || time - voronoiState.timestamp >= 0.12;
+      if (shouldUpdate) {
+        const previous = voronoiState.values;
+        const reset = movedBackwards || longSeek || !Number.isFinite(voronoiState.timestamp);
+        let homeCells = 0;
+        for (let row = 0; row < VORONOI_ROWS; row++) {
+          const cy = (row + 0.5) * cellH_m;
+          for (let column = 0; column < VORONOI_COLS; column++) {
+            const cx = (column + 0.5) * cellW_m;
+            let bestDistSq = Infinity;
+            let bestTeam = "AWAY";
+            for (const player of outfield) {
+              const dx = cx - player.pitch_xy[0];
+              const dy = cy - player.pitch_xy[1];
+              const distance = dx * dx + dy * dy;
+              if (distance < bestDistSq) {
+                bestDistSq = distance;
+                bestTeam = player.team;
+              }
             }
+            const index = row * VORONOI_COLS + column;
+            const homeTarget = bestTeam === "HOME" ? 1 : 0;
+            voronoiState.values[index] = reset
+              ? homeTarget
+              : previous[index] * 0.65 + homeTarget * 0.35;
+            if (voronoiState.values[index] >= 0.5) homeCells++;
           }
+        }
+        voronoiState.timestamp = time;
+        voronoiState.homePct = Math.round((homeCells / cellCount) * 100);
+      }
 
-          if (bestTeam === "HOME") {
-            homeCells++;
-            ctx.fillStyle = "rgba(56, 189, 248, 0.22)";
-          } else {
-            awayCells++;
-            ctx.fillStyle = "rgba(248, 113, 113, 0.22)";
-          }
-          ctx.fillRect(offsetX + c * cellW_px, py, cellW_px + 0.4, cellH_px + 0.4);
+      for (let row = 0; row < VORONOI_ROWS; row++) {
+        const py = offsetY + row * cellH_px;
+        for (let column = 0; column < VORONOI_COLS; column++) {
+          const homeControl = voronoiState.values[row * VORONOI_COLS + column];
+          const certainty = Math.abs(homeControl - 0.5) * 2;
+          ctx.fillStyle = homeControl >= 0.5
+            ? `rgba(56, 189, 248, ${0.1 + certainty * 0.12})`
+            : `rgba(248, 113, 113, ${0.1 + certainty * 0.12})`;
+          ctx.fillRect(offsetX + column * cellW_px, py, cellW_px + 0.4, cellH_px + 0.4);
         }
       }
 
-      const total = homeCells + awayCells;
-      if (total > 0) {
-        const homePct = Math.round((homeCells / total) * 100);
-        const awayPct = 100 - homePct;
-        pitchControlText.innerHTML =
-          `Pitch Control: <span class="stat-home">Home ${homePct}%</span><span class="stat-sep">|</span><span class="stat-away">Away ${awayPct}%</span>`;
-      }
+      const homePct = voronoiState.homePct ?? 50;
+      pitchControlHome.textContent = `${homePct}%`;
+      pitchControlAway.textContent = `${100 - homePct}%`;
+      pitchControlText.textContent = "Current frame";
     }
 
     function drawDefensiveLines(ctx, frame, toX, toY) {
@@ -1597,18 +1199,26 @@
         radarCtx.setTransform(radarDpr, 0, 0, radarDpr, 0, 0);
         drawVoronoiAndControl(radarCtx, frame, scale);
       } else {
-        pitchControlText.textContent = "Pitch Control: —";
+        pitchControlHome.textContent = "—%";
+        pitchControlAway.textContent = "—%";
+        pitchControlText.textContent = "Current frame";
       }
 
       // 3. White FIFA lines & goals above Voronoi
       radarCtx.setTransform(1, 0, 0, 1, 0, 0);
       radarCtx.drawImage(linesCache, 0, 0);
 
-      if (!frame || frame.is_scene_cut) return;
-
       radarCtx.setTransform(radarDpr, 0, 0, radarDpr, 0, 0);
       const toX = (px) => (PITCH_MARGIN + clamp(px, -PITCH_MARGIN, PITCH_W + PITCH_MARGIN)) * scale;
       const toY = (py) => (PITCH_MARGIN + clamp(py, -PITCH_MARGIN, PITCH_H + PITCH_MARGIN)) * scale;
+
+      if (calibrating) {
+        drawCalibrationPitchOverlay(radarCtx, toX, toY);
+      }
+
+      if (!frame || frame.is_scene_cut) {
+        return;
+      }
 
       // 4. Defensive lines
       if (toggleDefLines.checked) {
@@ -1648,26 +1258,37 @@
         const rx = toX(p.pitch_xy[0]);
         const ry = toY(p.pitch_xy[1]);
         const color = TEAM_COLORS[p.team] || TEAM_COLORS.UNKNOWN;
+        const selected = p.track_id === selectedPlayerId;
 
         radarCtx.save();
-        if (p.is_predicted) {
-          radarCtx.globalAlpha = 0.45;
-        }
+        radarCtx.globalAlpha = p.is_predicted ? 0.42 : (selectedPlayerId !== null && !selected ? 0.38 : 1);
 
         radarCtx.beginPath();
-        radarCtx.arc(rx, ry, playerR, 0, Math.PI * 2);
-        radarCtx.fillStyle = color;
-        radarCtx.fill();
-        radarCtx.lineWidth = 1.5;
-        radarCtx.strokeStyle = "#0c0d0f";
+        radarCtx.arc(rx, ry, playerR + (selected ? 1.5 : 0), 0, Math.PI * 2);
+        if (!p.is_predicted) {
+          radarCtx.fillStyle = color;
+          radarCtx.fill();
+        }
+        radarCtx.lineWidth = selected ? 2 : 1.5;
+        radarCtx.strokeStyle = selected ? "#ffffff" : color;
+        if (p.is_predicted) radarCtx.setLineDash([3, 2]);
         radarCtx.stroke();
+        radarCtx.setLineDash([]);
 
-        if (showLabels && playerR >= 7) {
+        if (selected) {
+          radarCtx.beginPath();
+          radarCtx.arc(rx, ry, playerR + 4, 0, Math.PI * 2);
+          radarCtx.lineWidth = 1.5;
+          radarCtx.strokeStyle = "#ffffff";
+          radarCtx.stroke();
+        }
+
+        if (showLabels && selected) {
           radarCtx.fillStyle = "#0c0d0f";
           radarCtx.font = '500 9px "JetBrains Mono", monospace';
           radarCtx.textAlign = "center";
           radarCtx.textBaseline = "middle";
-          radarCtx.fillText(String(p.track_id), rx, ry + 0.5);
+          radarCtx.fillText(`#${p.track_id} ${p.speed_kmh.toFixed(1)}`, rx, ry + 0.5);
         }
         radarCtx.restore();
 
@@ -1693,9 +1314,40 @@
         radarCtx.strokeStyle = "#0c0d0f";
         radarCtx.stroke();
       }
+
+    }
+
+    function drawCalibrationPitchOverlay(ctx, toX, toY) {
+      const points = calibrationEstimate && Array.isArray(calibrationEstimate.points)
+        ? calibrationEstimate.points
+        : [];
+      points.forEach((point, index) => {
+        if (!Array.isArray(point.pitch_point)) return;
+        const x = toX(point.pitch_point[0]);
+        const y = toY(point.pitch_point[1]);
+        const confirmed = point.status === "confirmed";
+        const selected = index === activeCalibrationPointIndex;
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(x, y, selected ? 7 : 6, 0, Math.PI * 2);
+        ctx.fillStyle = confirmed ? "#a3d977" : "rgba(245, 184, 75, 0.18)";
+        ctx.strokeStyle = selected ? "#ffffff" : confirmed ? "#a3d977" : "#f5b84b";
+        ctx.lineWidth = selected ? 2.5 : confirmed ? 2 : 1.5;
+        if (!confirmed) ctx.setLineDash([3, 2]);
+        ctx.fill();
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = confirmed ? "#101713" : "#f5b84b";
+        ctx.font = '500 9px "JetBrains Mono", monospace';
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(String(index + 1), x, y);
+        ctx.restore();
+      });
     }
 
     const radarObserver = new ResizeObserver(() => {
+      fitRadarCanvas();
       rebuildPitchCache();
       if (trackingData && currentJob) {
         drawPitchFrame(getNearestFrame(video.currentTime));
@@ -1728,24 +1380,38 @@
 
         currentJob = await res.json();
         trackingData = null;
+        calibrationApplied = false;
+        analysisInProgress = false;
+        setPitchDimensionsDisabled(false);
+        exitCalibration(false);
         clickedPoints = [];
+        selectedPitchPoints = [];
+        selectedLandmarkIds = [];
+        activeCalibrationPointIndex = null;
+        draggingCalibrationPointIndex = null;
+        calibrationPointerId = null;
+        calibrationEstimate = null;
+        calibrationRequestSequence++;
+        calibrationRequestInProgress = false;
+        previousCalibration = null;
         anchorTimeSec = 0;
+        selectedPlayerId = null;
+        playerPeakSpeeds = new Map();
+        voronoiState = null;
+        resetMatchSummary();
+        updateSelectedPlayerDetails(null);
         stopProgressPolling();
         setProgressBar(false);
-        exitCalibration(false);
         radarCanvas.classList.remove("low-confidence");
 
         video.src = currentJob.video_url;
-        if (currentJob.width && currentJob.height) {
-          videoWrap.style.aspectRatio = `${currentJob.width} / ${currentJob.height}`;
-        } else {
-          videoWrap.style.aspectRatio = "16 / 9";
-        }
         videoWrap.dataset.empty = "false";
         player.dataset.loaded = "true";
+        fitVideoFrame(currentJob.width, currentJob.height);
 
         clipName.textContent = file.name;
         brandGroup.classList.add("has-clip");
+        saveSessionJob();
 
         calibBtn.classList.remove("done", "active");
         calibProgress.style.display = "none";
@@ -1761,13 +1427,15 @@
         syncTimeUI();
 
         telemetryText.textContent = "";
+        applyPitchDimensions(PITCH_W, PITCH_H);
         deviceBadge.textContent = "—";
         strideBadge.textContent = "—";
         framesBadge.textContent = "—";
         resetLiveStats();
         drawPitchFrame(null);
 
-        setStatus("Clip ready · calibrate corners or run analysis", "done");
+        setStatus("Clip ready · calibrate the pitch to begin", "done");
+        updateWorkflowUI();
         ensureRenderLoop();
       } catch (err) {
         setStatus(`Upload failed · ${err.message}`, "error");
@@ -1780,6 +1448,7 @@
 
     fileInput.addEventListener("change", (e) => {
       const file = e.target.files[0];
+      fileInput.value = "";
       if (file) handleFileUpload(file);
     });
 
@@ -1812,30 +1481,97 @@
       if (file) handleFileUpload(file);
     });
 
-    /* ---------- 4-corner calibration ---------- */
+    /* ---------- Multi-point pitch calibration ---------- */
 
     function updateCalibUI() {
       const count = clickedPoints.length;
-      calibProgress.textContent = `${count}/4`;
-      calibProgress.style.display = "inline";
-      if (calibrating && count < 4) {
-        calibBannerText.textContent = `Click corner ${count + 1} of 4 · ${CORNER_NAMES[count]}`;
-      }
+      const estimates = calibrationEstimate && Array.isArray(calibrationEstimate.points)
+        ? calibrationEstimate.points
+        : [];
+      const isConfirmed = calibrationEstimate?.status === "confirmed"
+        && count >= 5
+        && estimates.length === count
+        && estimates.every((point) =>
+          point.status === "confirmed" && Array.isArray(point.pitch_point)
+        )
+        && hasCompleteCalibrationPairs();
+      calibProgress.textContent = `${count} points`;
+      calibProgress.style.display = calibrating || count > 0 ? "inline" : "none";
+      calibUndoBtn.disabled = count === 0;
+      calibApplyBtn.textContent = "Apply";
+      calibApplyBtn.disabled = !isConfirmed || calibrationRequestInProgress;
+
+      if (!calibrating) return;
+      calibBannerText.textContent = calibrationRequestInProgress
+        ? `Checking ${count} point pair(s)…`
+        : count === 4 && calibrationEstimate?.status === "confirmed"
+          ? "Four pairs fit exactly; add a fifth point to confirm RANSAC reliability."
+        : calibrationEstimate?.message
+          || `${count} video point(s) collected. The radar will suggest numbered pairs automatically.`;
     }
 
     function exitCalibration(completed) {
       calibrating = false;
+      calibrationRequestSequence++;
+      calibrationRequestInProgress = false;
       calibBanner.classList.remove("visible");
       arCanvas.classList.remove("calibrating");
+      radarCanvas.classList.remove("calibrating");
+      radarCanvas.style.cursor = "";
+      radarCanvas.style.touchAction = "";
+      radarCanvas.setAttribute("aria-label", "Interactive 2D pitch radar");
       calibBtn.classList.remove("active");
+      draggingCalibrationPointIndex = null;
+      calibrationDragStart = null;
+
       if (completed) {
+        previousCalibration = null;
+        activeCalibrationPointIndex = null;
         calibBtn.classList.add("done");
-        calibProgress.textContent = "4/4";
-        calibProgress.style.display = "inline";
-      } else if (clickedPoints.length < 4) {
-        clickedPoints = [];
-        calibBtn.classList.remove("done");
-        calibProgress.style.display = "none";
+      } else {
+        clickedPoints = previousCalibration ? previousCalibration.imagePoints : [];
+        selectedPitchPoints = previousCalibration ? previousCalibration.pitchPoints : [];
+        selectedLandmarkIds = previousCalibration ? previousCalibration.landmarkIds : [];
+        calibrationEstimate = previousCalibration ? previousCalibration.estimate : null;
+        previousCalibration = null;
+        activeCalibrationPointIndex = clickedPoints.length ? clickedPoints.length - 1 : null;
+        calibBtn.classList.toggle("done", clickedPoints.length >= 4);
+      }
+
+      syncCalibrationPitchPoints();
+      updateCalibUI();
+      drawPitchFrame(trackingData ? getNearestFrame(video.currentTime) : null);
+      saveSessionJob();
+      updateWorkflowUI();
+    }
+
+    function finishCalibration() {
+      if (
+        !calibrating
+        || clickedPoints.length < 5
+        || calibrationEstimate?.status !== "confirmed"
+        || calibrationEstimate.points.length !== clickedPoints.length
+        || calibrationEstimate.points.some((point) =>
+          point.status !== "confirmed" || !Array.isArray(point.pitch_point)
+        )
+        || !hasCompleteCalibrationPairs()
+      ) {
+        setStatus(
+          calibrationEstimate?.message
+            || "Add a fifth matching point to confirm the calibration with RANSAC.",
+          "working"
+        );
+        return;
+      }
+      calibrationApplied = true;
+      exitCalibration(true);
+      if (trackingData) {
+        analysisInProgress = true;
+        updateWorkflowUI();
+        applyReanchorNow();
+      } else {
+        setStatus(`${clickedPoints.length} calibration pairs ready · run analysis`, "done");
+        updateWorkflowUI();
       }
     }
 
@@ -1847,35 +1583,86 @@
         return;
       }
       video.pause();
+      previousCalibration = {
+        imagePoints: clickedPoints.slice(),
+        pitchPoints: selectedPitchPoints.slice(),
+        landmarkIds: selectedLandmarkIds.slice(),
+        estimate: calibrationEstimate ? JSON.parse(JSON.stringify(calibrationEstimate)) : null,
+      };
+      clickedPoints = previousCalibration.imagePoints.slice();
+      selectedPitchPoints = previousCalibration.pitchPoints.slice();
+      selectedLandmarkIds = previousCalibration.landmarkIds.slice();
+      activeCalibrationPointIndex = clickedPoints.length ? clickedPoints.length - 1 : null;
+      activeCalibrationPointIndex = clickedPoints.length ? clickedPoints.length - 1 : null;
+      calibrationEstimate = previousCalibration.estimate;
+      calibrationRequestSequence++;
+      calibrationRequestInProgress = false;
       calibrating = true;
-      clickedPoints = [];
       anchorTimeSec = Number.isFinite(video.currentTime) ? video.currentTime : 0;
+      saveSessionJob();
       calibBtn.classList.remove("done");
       calibBtn.classList.add("active");
       calibBanner.classList.add("visible");
       arCanvas.classList.add("calibrating");
+      radarCanvas.classList.remove("calibrating");
+      radarCanvas.style.cursor = "crosshair";
+      radarCanvas.style.touchAction = "none";
+      radarCanvas.setAttribute("aria-label", "2D pitch radar preview. Click or drag numbered calibration points to adjust them.");
       updateCalibUI();
-      setStatus(`Re-anchoring pitch at ${formatTime(anchorTimeSec)} · click 4 corners`, "working");
+      updateWorkflowUI();
+      drawPitchFrame(null);
+      setStatus("Click video points first; adjust their numbered radar points if needed.", "working");
       ensureRenderLoop();
+    });
+
+    calibApplyBtn.addEventListener("click", finishCalibration);
+
+    calibUndoBtn.addEventListener("click", () => {
+      clickedPoints.pop();
+      selectedPitchPoints.pop();
+      selectedLandmarkIds.pop();
+      activeCalibrationPointIndex = clickedPoints.length ? clickedPoints.length - 1 : null;
+      if (calibrationEstimate?.points) {
+        calibrationEstimate = {
+          ...calibrationEstimate,
+          points: calibrationEstimate.points.slice(0, clickedPoints.length),
+        };
+      }
+      updateCalibUI();
+      drawPitchFrame(null);
+      void requestAutoCalibrationMatch();
     });
 
     calibCancelBtn.addEventListener("click", () => {
       exitCalibration(false);
-      setStatus("Clip ready · calibrate corners or run analysis", "idle");
+      setStatus("Calibration cancelled", "idle");
     });
 
     async function applyReanchorNow() {
-      if (!currentJob || !trackingData || clickedPoints.length !== 4) return;
+      if (
+        !currentJob
+        || !trackingData
+        || !hasCompleteCalibrationPairs()
+      ) return;
+      const dimensions = getPitchDimensions();
+      if (!dimensions) return;
       calibBtn.disabled = true;
       analyzeBtn.disabled = true;
       setStatus(`Re-anchoring homography from ${formatTime(anchorTimeSec)}`, "working");
+      analysisInProgress = true;
+      updateWorkflowUI();
+      setPitchDimensionsDisabled(true);
 
       try {
         const fd = new FormData();
+        fd.append("pitch_length_m", String(dimensions.length));
+        fd.append("pitch_width_m", String(dimensions.width));
         fd.append("calibration_json", JSON.stringify({
           image_points: clickedPoints,
-          pitch_points: DEFAULT_PITCH_PTS,
+          pitch_points: selectedPitchPoints,
           anchor_time_sec: anchorTimeSec,
+          pitch_length_m: dimensions.length,
+          pitch_width_m: dimensions.width,
         }));
         const res = await fetch(`/api/reanchor/${currentJob.job_id}`, { method: "POST", body: fd });
         if (!res.ok) {
@@ -1887,17 +1674,403 @@
           throw new Error(detail || `HTTP ${res.status}`);
         }
         trackingData = await res.json();
-        setStatus(`Pitch re-anchored at ${formatTime(anchorTimeSec)}`, "done");
+        updateMatchSummary(trackingData);
+        updateSelectedPlayerDetails(getInterpolatedFrame(video.currentTime));
+        drawPitchFrame(getNearestFrame(video.currentTime));
+        saveSessionJob();
+        setStatus(`Pitch re-anchored with ${clickedPoints.length} video landmarks`, "done");
       } catch (err) {
         setStatus(`Re-anchor failed · ${err.message}`, "error");
       } finally {
-        calibBtn.disabled = false;
-        analyzeBtn.disabled = false;
+        analysisInProgress = false;
+        setPitchDimensionsDisabled(false);
+        updateWorkflowUI();
       }
     }
 
+    function applyCalibrationValidation(result, allowConfirm = true) {
+      const previousEstimate = calibrationEstimate || {};
+      const previousPoints = previousEstimate.points || [];
+      const confirmed = allowConfirm && result.status === "confirmed";
+      calibrationEstimate = {
+        status: confirmed ? "confirmed" : "predicted",
+        message: allowConfirm
+          ? result.message
+          : `Automatic match is uncertain · ${result.inlier_count}/${result.pair_count} RANSAC inliers. Adjust a point to confirm.`,
+        collected_points: clickedPoints.length,
+        required_points: 4,
+        confidence: allowConfirm
+          ? result.confidence
+          : Math.min(
+            result.confidence,
+            Number.isFinite(previousEstimate.confidence)
+              ? previousEstimate.confidence
+              : result.confidence,
+          ),
+        homography: confirmed ? result.homography : null,
+        points: clickedPoints.map((imagePoint, index) => {
+          const previous = previousPoints[index] || {};
+          const isInlier = confirmed && result.inliers[index];
+          return {
+            ...previous,
+            image_point: imagePoint.slice(),
+            pitch_point: selectedPitchPoints[index],
+            landmark_id: selectedLandmarkIds[index] ?? null,
+            status: isInlier ? "confirmed" : "predicted",
+            confidence: isInlier ? result.confidence : 0,
+          };
+        }),
+      };
+    }
+
+    async function validateCalibrationPairs(allowConfirm = true) {
+      const pairCount = selectedPitchPoints.filter(Array.isArray).length;
+      if (pairCount < 4) {
+        const remaining = 4 - pairCount;
+        calibrationEstimate = {
+          ...(calibrationEstimate || {}),
+          status: "collecting",
+          message: `${pairCount} pairs · ${remaining} more needed`,
+          collected_points: pairCount,
+          required_points: 4,
+        };
+        updateCalibUI();
+        drawPitchFrame(null);
+        saveSessionJob();
+        setStatus(calibrationEstimate.message, "working");
+        return;
+      }
+      if (!hasCompleteCalibrationPairs()) {
+        const missing = selectedPitchPoints.filter((point) => !Array.isArray(point)).length;
+        calibrationEstimate = {
+          ...(calibrationEstimate || {}),
+          status: "predicted",
+          message: `${missing} radar point(s) still need a position.`,
+          collected_points: clickedPoints.length,
+          required_points: 4,
+        };
+        updateCalibUI();
+        setStatus(calibrationEstimate.message, "working");
+        return;
+      }
+
+      const requestId = ++calibrationRequestSequence;
+      const dimensions = getPitchDimensions(false);
+      if (!dimensions || !currentJob) return;
+      calibrationRequestInProgress = true;
+      if (calibrationEstimate) {
+        calibrationEstimate = {
+          ...calibrationEstimate,
+          status: "predicted",
+          message: `Checking ${clickedPoints.length} pairs with RANSAC…`,
+          points: calibrationEstimate.points.map((point) => ({
+            ...point,
+            status: "predicted",
+            confidence: 0,
+          })),
+        };
+      }
+      updateCalibUI();
+      try {
+        const response = await fetch(`/api/calibration/validate/${currentJob.job_id}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            image_points: clickedPoints,
+            pitch_points: selectedPitchPoints,
+            anchor_time_sec: anchorTimeSec,
+            pitch_length_m: dimensions.length,
+            pitch_width_m: dimensions.width,
+          }),
+        });
+        if (!response.ok) {
+          let detail = response.statusText;
+          try {
+            const error = await response.json();
+            if (error && error.detail) detail = error.detail;
+          } catch (_) {}
+          throw new Error(detail || `HTTP ${response.status}`);
+        }
+        const result = await response.json();
+        if (requestId !== calibrationRequestSequence) return;
+        applyCalibrationValidation(result, allowConfirm);
+        syncCalibrationPitchPoints();
+        setStatus(
+          calibrationEstimate.message,
+          calibrationEstimate.status === "confirmed" ? "done" : "working"
+        );
+      } catch (error) {
+        if (requestId !== calibrationRequestSequence) return;
+        calibrationEstimate = {
+          ...(calibrationEstimate || {}),
+          status: "predicted",
+          message: `Could not validate pairs: ${error.message}`,
+          collected_points: clickedPoints.length,
+          required_points: 4,
+          confidence: 0,
+          homography: null,
+          points: clickedPoints.map((imagePoint, index) => ({
+            image_point: imagePoint.slice(),
+            pitch_point: selectedPitchPoints[index] || null,
+            landmark_id: selectedLandmarkIds[index] ?? null,
+            status: "predicted",
+            confidence: 0,
+          })),
+        };
+        setStatus(calibrationEstimate.message, "working");
+      } finally {
+        if (requestId === calibrationRequestSequence) {
+          calibrationRequestInProgress = false;
+          updateCalibUI();
+          drawPitchFrame(null);
+          saveSessionJob();
+        }
+      }
+    }
+
+    async function requestAutoCalibrationMatch() {
+      const requestId = ++calibrationRequestSequence;
+      if (!currentJob) return;
+      if (!clickedPoints.length) {
+        calibrationRequestInProgress = false;
+        calibrationEstimate = null;
+        selectedPitchPoints = [];
+        selectedLandmarkIds = [];
+        activeCalibrationPointIndex = null;
+        saveSessionJob();
+        updateCalibUI();
+        drawPitchFrame(null);
+        return;
+      }
+
+      const submittedPoints = clickedPoints.map((point) => point.slice());
+      const manualOverrides = clickedPoints.map((_, index) =>
+        selectedLandmarkIds[index] == null && Array.isArray(selectedPitchPoints[index])
+          ? selectedPitchPoints[index].slice()
+          : null
+      );
+      const dimensions = getPitchDimensions(false);
+      if (!dimensions) {
+        setStatus("Enter valid pitch dimensions before matching calibration points.", "error");
+        return;
+      }
+      calibrationRequestInProgress = true;
+      updateCalibUI();
+      try {
+        const response = await fetch(`/api/calibration/auto/${currentJob.job_id}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            image_points: submittedPoints,
+            anchor_time_sec: anchorTimeSec,
+            pitch_length_m: dimensions.length,
+            pitch_width_m: dimensions.width,
+          }),
+        });
+        if (!response.ok) {
+          let detail = response.statusText;
+          try {
+            const error = await response.json();
+            if (error && error.detail) detail = error.detail;
+          } catch (_) {}
+          throw new Error(detail || `HTTP ${response.status}`);
+        }
+
+        const estimate = await response.json();
+        if (requestId !== calibrationRequestSequence) return;
+        estimate.points = submittedPoints.map((imagePoint, index) => {
+          const point = estimate.points?.[index] || {};
+          if (manualOverrides[index]) {
+            return {
+              ...point,
+              image_point: imagePoint,
+              pitch_point: manualOverrides[index],
+              landmark_id: null,
+              status: "predicted",
+              confidence: 0,
+            };
+          }
+          return { ...point, image_point: imagePoint };
+        });
+        calibrationEstimate = estimate;
+        syncCalibrationPitchPoints();
+        calibrationRequestInProgress = false;
+        updateCalibUI();
+        drawPitchFrame(null);
+        saveSessionJob();
+        setStatus(
+          estimate.message || "Calibration points checked.",
+          estimate.status === "confirmed" ? "done" : "working"
+        );
+        if (clickedPoints.length >= 4 && hasCompleteCalibrationPairs()) {
+          await validateCalibrationPairs(
+            manualOverrides.some(Array.isArray) || estimate.status === "confirmed"
+          );
+        }
+      } catch (error) {
+        if (requestId !== calibrationRequestSequence) return;
+        calibrationRequestInProgress = false;
+        calibrationEstimate = {
+          status: "collecting",
+          message: `Could not match pitch markings: ${error.message}`,
+          collected_points: clickedPoints.length,
+          required_points: 4,
+          confidence: 0,
+          homography: null,
+          points: submittedPoints.map((imagePoint, index) => ({
+            image_point: imagePoint,
+            pitch_point: manualOverrides[index],
+            landmark_id: null,
+            status: "predicted",
+            confidence: 0,
+          })),
+        };
+        syncCalibrationPitchPoints();
+        updateCalibUI();
+        drawPitchFrame(null);
+        setStatus(calibrationEstimate.message, "error");
+      }
+    }
+
+    function pitchPointFromRadarEvent(event) {
+      const rect = radarCanvas.getBoundingClientRect();
+      const scale = rect.width / WORLD_W;
+      if (!rect.width || !scale) return null;
+      return [
+        clamp((event.clientX - rect.left) / scale - PITCH_MARGIN, 0, PITCH_W),
+        clamp((event.clientY - rect.top) / scale - PITCH_MARGIN, 0, PITCH_H),
+      ];
+    }
+
+    function findCalibrationPointAt(event) {
+      const rect = radarCanvas.getBoundingClientRect();
+      const scale = rect.width / WORLD_W;
+      let nearestIndex = null;
+      let nearestDistance = 15 * 15;
+      selectedPitchPoints.forEach((point, index) => {
+        if (!Array.isArray(point)) return;
+        const x = rect.left + (PITCH_MARGIN + point[0]) * scale;
+        const y = rect.top + (PITCH_MARGIN + point[1]) * scale;
+        const dx = event.clientX - x;
+        const dy = event.clientY - y;
+        const distance = dx * dx + dy * dy;
+        if (distance <= nearestDistance) {
+          nearestIndex = index;
+          nearestDistance = distance;
+        }
+      });
+      return nearestIndex;
+    }
+
+    function moveCalibrationPitchPoint(index, point) {
+      if (index < 0 || index >= clickedPoints.length) return;
+      const pitchPoint = [Number(point[0].toFixed(2)), Number(point[1].toFixed(2))];
+      selectedPitchPoints[index] = pitchPoint;
+      selectedLandmarkIds[index] = null;
+      const points = Array.from({ length: clickedPoints.length }, (_, pointIndex) =>
+        calibrationEstimate?.points?.[pointIndex] || {
+          image_point: clickedPoints[pointIndex].slice(),
+          pitch_point: null,
+          landmark_id: null,
+          status: "predicted",
+          confidence: 0,
+        }
+      );
+      points[index] = {
+        ...points[index],
+        image_point: clickedPoints[index].slice(),
+        pitch_point: pitchPoint,
+        landmark_id: null,
+        status: "predicted",
+        confidence: 0,
+      };
+      calibrationEstimate = {
+        ...(calibrationEstimate || {}),
+        status: "predicted",
+        message: `Point ${index + 1} moved; checking the point pairs with RANSAC…`,
+        collected_points: clickedPoints.length,
+        required_points: 4,
+        confidence: 0,
+        homography: null,
+        points,
+      };
+      activeCalibrationPointIndex = index;
+      updateCalibUI();
+      drawPitchFrame(null);
+    }
+
+    function finishRadarCalibrationPointer(event) {
+      if (event.pointerId !== calibrationPointerId) return;
+      const pointIndex = draggingCalibrationPointIndex;
+      const moved = calibrationDragMoved;
+      if (radarCanvas.hasPointerCapture(event.pointerId)) {
+        radarCanvas.releasePointerCapture(event.pointerId);
+      }
+      calibrationPointerId = null;
+      draggingCalibrationPointIndex = null;
+      calibrationDragStart = null;
+      calibrationDragMoved = false;
+      if (pointIndex === null) return;
+
+      if (moved) {
+        saveSessionJob();
+        void validateCalibrationPairs();
+      } else {
+        calibrationEstimate = {
+          ...(calibrationEstimate || {}),
+          message: `Point ${pointIndex + 1} selected. Drag it or click its new radar position.`,
+        };
+        updateCalibUI();
+        saveSessionJob();
+      }
+    }
+
+    radarCanvas.addEventListener("pointerdown", (event) => {
+      if (!calibrating || event.button !== 0 || calibrationRequestInProgress) return;
+      const pitchPoint = pitchPointFromRadarEvent(event);
+      if (!pitchPoint) return;
+      const hitIndex = findCalibrationPointAt(event);
+      const pointIndex = hitIndex === null ? activeCalibrationPointIndex : hitIndex;
+      if (pointIndex === null || pointIndex >= clickedPoints.length) {
+        setStatus("Click a point on the video first.", "working");
+        return;
+      }
+
+      event.preventDefault();
+      activeCalibrationPointIndex = pointIndex;
+      draggingCalibrationPointIndex = pointIndex;
+      calibrationPointerId = event.pointerId;
+      calibrationDragStart = { x: event.clientX, y: event.clientY };
+      calibrationDragMoved = hitIndex === null;
+      radarCanvas.setPointerCapture(event.pointerId);
+      if (hitIndex === null) moveCalibrationPitchPoint(pointIndex, pitchPoint);
+      updateCalibUI();
+      drawPitchFrame(null);
+    });
+
+    radarCanvas.addEventListener("pointermove", (event) => {
+      if (
+        !calibrating
+        || event.pointerId !== calibrationPointerId
+        || draggingCalibrationPointIndex === null
+      ) return;
+      const dx = event.clientX - calibrationDragStart.x;
+      const dy = event.clientY - calibrationDragStart.y;
+      if (dx * dx + dy * dy > 9) calibrationDragMoved = true;
+      const pitchPoint = pitchPointFromRadarEvent(event);
+      if (pitchPoint) moveCalibrationPitchPoint(draggingCalibrationPointIndex, pitchPoint);
+    });
+
+    radarCanvas.addEventListener("pointerup", finishRadarCalibrationPointer);
+    radarCanvas.addEventListener("pointercancel", finishRadarCalibrationPointer);
+
     arCanvas.addEventListener("click", (e) => {
-      if (!calibrating || !currentJob) return;
+      if (!currentJob) return;
+      if (!calibrating) {
+        selectPlayerFromVideo(e);
+        return;
+      }
+
       const rect = arCanvas.getBoundingClientRect();
       if (!rect.width || !rect.height) return;
       const scaleX = currentJob.width / rect.width;
@@ -1906,17 +2079,20 @@
         Math.round((e.clientX - rect.left) * scaleX),
         Math.round((e.clientY - rect.top) * scaleY),
       ]);
+      selectedPitchPoints.push(null);
+      selectedLandmarkIds.push(null);
+      activeCalibrationPointIndex = clickedPoints.length - 1;
       updateCalibUI();
-      if (clickedPoints.length === 4) {
-        exitCalibration(true);
-        if (trackingData) {
-          applyReanchorNow();
-        } else {
-          setStatus(`Pitch anchored at ${formatTime(anchorTimeSec)} · ready to run analysis`, "done");
-        }
-      } else {
-        setStatus(`Corner ${clickedPoints.length} of 4 placed`, "working");
+      drawPitchFrame(null);
+      void requestAutoCalibrationMatch();
+    });
+
+    radarCanvas.addEventListener("click", (e) => {
+      if (calibrating) {
+        e.preventDefault();
+        return;
       }
+      selectPlayerFromRadar(e);
     });
 
     /* ---------- Analysis with async background job + /api/status polling ---------- */
@@ -1929,6 +2105,7 @@
     }
 
     function setProgressBar(visible, pct = 0, label = "", etaText = "ETA: —") {
+      if (!analysisProgress || !progressFill || !progressLabel || !progressEta) return;
       if (!visible) {
         analysisProgress.classList.remove("visible");
         progressFill.style.width = "0%";
@@ -1972,24 +2149,35 @@
             setStatus(`${label} · ${etaText}`, "working");
           } else if (data.status === "done") {
             stopProgressPolling();
+            analysisInProgress = false;
             trackingData = data.result;
+            pitchLengthInput.value = String(trackingData.pitch_length_m ?? 105);
+            pitchWidthInput.value = String(trackingData.pitch_width_m ?? 68);
+            applyPitchDimensions(Number(pitchLengthInput.value), Number(pitchWidthInput.value));
+            updateMatchSummary(trackingData);
+            updateSelectedPlayerDetails(getInterpolatedFrame(video.currentTime));
+            setPitchDimensionsDisabled(false);
             setProgressBar(false);
             deviceBadge.textContent = String(trackingData.device || "—").toUpperCase();
             strideBadge.textContent = String(trackingData.stride ?? "—");
             framesBadge.textContent = String(trackingData.total_frames ?? "—");
-            setStatus(`Analysis complete · 100% (${trackingData.total_frames} frames)`, "done");
-            analyzeBtn.disabled = false;
-            calibBtn.disabled = false;
+            setStatus(
+              data.cache_used
+                ? `Analysis reused cached tracking · ${trackingData.total_frames} frames`
+                : `Analysis complete · 100% (${trackingData.total_frames} frames)`,
+              "done",
+            );
             qualitySelect.disabled = false;
-            exportBtn.disabled = false;
+            updateWorkflowUI();
             ensureRenderLoop();
           } else if (data.status === "error") {
             stopProgressPolling();
+            analysisInProgress = false;
             setProgressBar(false);
             setStatus(`Analysis failed · ${data.error || "Unknown error"}`, "error");
-            analyzeBtn.disabled = false;
-            calibBtn.disabled = false;
             qualitySelect.disabled = false;
+            setPitchDimensionsDisabled(false);
+            updateWorkflowUI();
           }
         } catch (_) {}
       }, 500);
@@ -2007,22 +2195,44 @@
 
     analyzeBtn.addEventListener("click", async () => {
       if (!currentJob) return;
+      if (
+        !calibrationApplied
+        || !hasCompleteCalibrationPairs()
+      ) {
+        setStatus(
+          calibrationEstimate?.message
+            || "Confirm at least 4 clear video landmarks before starting analysis.",
+          "error"
+        );
+        return;
+      }
       if (calibrating) exitCalibration(false);
+      const dimensions = getPitchDimensions();
+      if (!dimensions) return;
 
+      saveSessionJob();
+      analysisInProgress = true;
       analyzeBtn.disabled = true;
       calibBtn.disabled = true;
       qualitySelect.disabled = true;
+      setPitchDimensionsDisabled(true);
+      updateWorkflowUI();
       setProgressBar(true, 0, "Analyzing · 0% (loading model)", "ETA: —");
       setStatus("Analyzing · 0% (loading model)", "working");
 
       try {
         const fd = new FormData();
         fd.append("quality_mode", qualitySelect.value);
-        if (clickedPoints.length === 4) {
+        fd.append("pitch_length_m", String(dimensions.length));
+        fd.append("pitch_width_m", String(dimensions.width));
+        fd.append("force_reprocess", String(forceReprocess.checked));
+        if (hasCompleteCalibrationPairs()) {
           fd.append("calibration_json", JSON.stringify({
             image_points: clickedPoints,
-            pitch_points: DEFAULT_PITCH_PTS,
+            pitch_points: selectedPitchPoints,
             anchor_time_sec: anchorTimeSec,
+            pitch_length_m: dimensions.length,
+            pitch_width_m: dimensions.width,
           }));
         }
         const res = await fetch(`/api/analyze/${currentJob.job_id}`, { method: "POST", body: fd });
@@ -2038,14 +2248,16 @@
         const started = await res.json();
         if (started.status === "running") {
           startStatusPolling(currentJob.job_id);
+          forceReprocess.checked = false;
         }
       } catch (err) {
         stopProgressPolling();
+        analysisInProgress = false;
         setProgressBar(false);
         setStatus(`Analysis failed · ${err.message}`, "error");
-        analyzeBtn.disabled = false;
-        calibBtn.disabled = false;
         qualitySelect.disabled = false;
+        setPitchDimensionsDisabled(false);
+        updateWorkflowUI();
       }
     });
 
@@ -2079,6 +2291,152 @@
       return idx >= 0 ? trackingData.frames[idx] : null;
     }
 
+    function interpolateNumber(first, second, alpha) {
+      return first + (second - first) * alpha;
+    }
+
+    function interpolateTrackedPlayer(first, second, alpha) {
+      return {
+        ...first,
+        bbox: first.bbox.map((value, index) => Math.round(interpolateNumber(value, second.bbox[index], alpha))),
+        foot_xy: first.foot_xy.map((value, index) => Math.round(interpolateNumber(value, second.foot_xy[index], alpha))),
+        pitch_xy: first.pitch_xy && second.pitch_xy
+          ? first.pitch_xy.map((value, index) => Number(interpolateNumber(value, second.pitch_xy[index], alpha).toFixed(2)))
+          : (alpha < 0.5 ? first.pitch_xy : second.pitch_xy),
+        speed_kmh: Number(interpolateNumber(first.speed_kmh, second.speed_kmh, alpha).toFixed(1)),
+        team: alpha < 0.5 ? first.team : second.team,
+        has_ball: alpha < 0.5 ? first.has_ball : second.has_ball,
+        is_predicted: true,
+      };
+    }
+
+    function getInterpolatedFrame(timeSec) {
+      if (!trackingData || !trackingData.frames || !trackingData.frames.length) return null;
+      const frames = trackingData.frames;
+      if (timeSec <= frames[0].timestamp_sec) return frames[0];
+      if (timeSec >= frames[frames.length - 1].timestamp_sec) return frames[frames.length - 1];
+
+      let lo = 0;
+      let hi = frames.length - 1;
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (frames[mid].timestamp_sec < timeSec) lo = mid + 1;
+        else hi = mid;
+      }
+
+      const after = frames[lo];
+      const before = frames[lo - 1];
+      if (before.is_scene_cut || after.is_scene_cut) {
+        return timeSec - before.timestamp_sec < after.timestamp_sec - timeSec ? before : after;
+      }
+      const span = after.timestamp_sec - before.timestamp_sec;
+      if (span <= 0) return after;
+      const alpha = clamp((timeSec - before.timestamp_sec) / span, 0, 1);
+      const firstPlayers = new Map(before.players.map((player) => [player.track_id, player]));
+      const secondPlayers = new Map(after.players.map((player) => [player.track_id, player]));
+      const players = [];
+
+      for (const trackId of new Set([...firstPlayers.keys(), ...secondPlayers.keys()])) {
+        const first = firstPlayers.get(trackId);
+        const second = secondPlayers.get(trackId);
+        if (first && second) {
+          players.push(interpolateTrackedPlayer(first, second, alpha));
+        } else {
+          const visible = first || second;
+          const age = first ? timeSec - before.timestamp_sec : after.timestamp_sec - timeSec;
+          if (age <= 0.3) players.push({ ...visible, is_predicted: true });
+        }
+      }
+
+      let ball = null;
+      if (before.ball && after.ball) {
+        ball = {
+          ...before.ball,
+          bbox: before.ball.bbox.map((value, index) => Math.round(interpolateNumber(value, after.ball.bbox[index], alpha))),
+          center_xy: before.ball.center_xy.map((value, index) => Math.round(interpolateNumber(value, after.ball.center_xy[index], alpha))),
+          pitch_xy: before.ball.pitch_xy && after.ball.pitch_xy
+            ? before.ball.pitch_xy.map((value, index) => Number(interpolateNumber(value, after.ball.pitch_xy[index], alpha).toFixed(2)))
+            : (alpha < 0.5 ? before.ball.pitch_xy : after.ball.pitch_xy),
+          confidence: Number(interpolateNumber(before.ball.confidence, after.ball.confidence, alpha).toFixed(3)),
+          is_interpolated: true,
+        };
+      } else {
+        const visibleBall = before.ball || after.ball;
+        const age = before.ball ? timeSec - before.timestamp_sec : after.timestamp_sec - timeSec;
+        if (visibleBall && age <= 0.3) ball = { ...visibleBall, is_interpolated: true };
+      }
+
+      return {
+        ...(alpha < 0.5 ? before : after),
+        timestamp_sec: timeSec,
+        homography_confidence: interpolateNumber(
+          before.homography_confidence || 0,
+          after.homography_confidence || 0,
+          alpha,
+        ),
+        players,
+        ball,
+      };
+    }
+
+    function setSelectedPlayer(trackId) {
+      selectedPlayerId = selectedPlayerId === trackId ? null : trackId;
+      const frame = getInterpolatedFrame(video.currentTime);
+      updateSelectedPlayerDetails(frame);
+      updatePlayersTableSelection();
+      drawPitchFrame(frame);
+      drawArOverlay(frame);
+    }
+
+    function selectPlayerFromRadar(event) {
+      if (!trackingData || !radarCssW) return;
+      const frame = getInterpolatedFrame(video.currentTime);
+      if (!frame) return;
+      const rect = radarCanvas.getBoundingClientRect();
+      const scale = rect.width / WORLD_W;
+      const clickX = event.clientX - rect.left;
+      const clickY = event.clientY - rect.top;
+      let nearest = null;
+      let nearestDistance = 14;
+      for (const player of frame.players) {
+        if (!player.pitch_xy) continue;
+        const x = (PITCH_MARGIN + player.pitch_xy[0]) * scale;
+        const y = (PITCH_MARGIN + player.pitch_xy[1]) * scale;
+        const distance = Math.hypot(clickX - x, clickY - y);
+        if (distance <= nearestDistance) {
+          nearest = player;
+          nearestDistance = distance;
+        }
+      }
+      if (nearest) setSelectedPlayer(nearest.track_id);
+    }
+
+    function selectPlayerFromVideo(event) {
+      if (!trackingData || !currentJob) return false;
+      const frame = getInterpolatedFrame(video.currentTime);
+      if (!frame) return false;
+      const rect = arCanvas.getBoundingClientRect();
+      if (!rect.width || !rect.height) return false;
+      const scaleX = rect.width / currentJob.width;
+      const scaleY = rect.height / currentJob.height;
+      const clickX = event.clientX - rect.left;
+      const clickY = event.clientY - rect.top;
+      let nearest = null;
+      let nearestDistance = 24;
+      for (const player of frame.players) {
+        const x = player.foot_xy[0] * scaleX;
+        const y = player.foot_xy[1] * scaleY;
+        const distance = Math.hypot(clickX - x, clickY - y);
+        if (distance <= nearestDistance) {
+          nearest = player;
+          nearestDistance = distance;
+        }
+      }
+      if (!nearest) return false;
+      setSelectedPlayer(nearest.track_id);
+      return true;
+    }
+
     function getBallTrailFrames(currentIdx, windowSec = 1.5) {
       if (!trackingData || !trackingData.frames || currentIdx < 0) return [];
       const frames = trackingData.frames;
@@ -2106,6 +2464,267 @@
       radarCanvas.classList.remove("low-confidence");
     }
 
+    function resetMatchSummary() {
+      matchSummarySection.hidden = true;
+      matchEmpty.hidden = false;
+      playersEmpty.hidden = false;
+      playerDetailEmpty.hidden = false;
+      matchMetrics.replaceChildren();
+      playersTable.replaceChildren();
+      playerPeakSpeeds = new Map();
+      playerSummaryStats = new Map();
+    }
+
+    function updateSelectedPlayerDetails(frame) {
+      if (selectedPlayerId === null || !trackingData) {
+        selectedPlayerSection.hidden = true;
+        playerDetailEmpty.hidden = false;
+        return;
+      }
+
+      selectedPlayerSection.hidden = false;
+      playerDetailEmpty.hidden = true;
+      selectedPlayerIdText.textContent = `#${selectedPlayerId}`;
+      const current = frame?.players?.find((player) => player.track_id === selectedPlayerId);
+      const summary = playerSummaryStats.get(selectedPlayerId);
+      const team = current?.team || summary?.team || "UNKNOWN";
+      selectedPlayerTeamText.textContent = formatTeamLabel(team);
+      selectedPlayerDot.style.backgroundColor = TEAM_COLORS[team] || TEAM_COLORS.UNKNOWN;
+      selectedPlayerSpeedText.textContent = current ? `${current.speed_kmh.toFixed(1)} km/h` : "Not visible";
+      selectedPlayerPeakSpeedText.textContent = summary ? `${summary.topSpeed.toFixed(1)} km/h` : "—";
+      selectedPlayerAverageSpeedText.textContent = summary?.speedSamples
+        ? `${(summary.speedTotal / summary.speedSamples).toFixed(1)} km/h`
+        : "—";
+      selectedPlayerDistanceText.textContent = summary ? `${summary.distance.toFixed(1)} m` : "—";
+    }
+
+    function updatePlayersTableSelection() {
+      for (const row of playersTable.querySelectorAll("[data-track-id]")) {
+        const selected = Number(row.dataset.trackId) === selectedPlayerId;
+        row.classList.toggle("selected", selected);
+        row.setAttribute("aria-selected", String(selected));
+      }
+    }
+
+    function renderComparisonMetric(label, homeValue, awayValue, suffix, decimals = 0) {
+      const row = document.createElement("div");
+      row.className = "comparison-row";
+      const values = document.createElement("div");
+      values.className = "comparison-values";
+      const home = document.createElement("span");
+      home.className = "comparison-home";
+      const metricLabel = document.createElement("span");
+      metricLabel.className = "comparison-label";
+      metricLabel.textContent = label;
+      const away = document.createElement("span");
+      away.className = "comparison-away";
+
+      const validHome = Number.isFinite(homeValue);
+      const validAway = Number.isFinite(awayValue);
+      home.textContent = validHome ? `${homeValue.toFixed(decimals)}${suffix}` : "—";
+      away.textContent = validAway ? `${awayValue.toFixed(decimals)}${suffix}` : "—";
+      values.append(home, metricLabel, away);
+
+      const bar = document.createElement("div");
+      bar.className = "comparison-bar";
+      const homeBar = document.createElement("span");
+      homeBar.className = "comparison-bar-home";
+      const awayBar = document.createElement("span");
+      awayBar.className = "comparison-bar-away";
+      const total = (validHome ? Math.max(0, homeValue) : 0) + (validAway ? Math.max(0, awayValue) : 0);
+      const homeShare = total > 0 ? ((validHome ? Math.max(0, homeValue) : 0) / total) * 100 : 50;
+      homeBar.style.width = `${homeShare}%`;
+      awayBar.style.width = `${100 - homeShare}%`;
+      bar.append(homeBar, awayBar);
+      row.append(values, bar);
+      matchMetrics.appendChild(row);
+    }
+
+    function renderPlayersTable() {
+      playersTable.replaceChildren();
+      const players = [...playerSummaryStats.values()].sort((first, second) => {
+        const teamOrder = { HOME: 0, AWAY: 1 };
+        return (teamOrder[first.team] ?? 2) - (teamOrder[second.team] ?? 2)
+          || first.trackId - second.trackId;
+      });
+      playersEmpty.hidden = players.length > 0;
+      for (const summary of players) {
+        const row = document.createElement("tr");
+        row.className = "player-row";
+        row.dataset.trackId = String(summary.trackId);
+        row.tabIndex = 0;
+        row.setAttribute("aria-selected", String(summary.trackId === selectedPlayerId));
+        row.style.setProperty("--player-team-color", TEAM_COLORS[summary.team] || TEAM_COLORS.UNKNOWN);
+        row.classList.toggle("selected", summary.trackId === selectedPlayerId);
+        const playerCell = document.createElement("td");
+        const playerId = document.createElement("span");
+        playerId.className = "player-id";
+        playerId.textContent = `#${summary.trackId}`;
+        playerCell.appendChild(playerId);
+        const averageSpeed = summary.speedSamples ? summary.speedTotal / summary.speedSamples : 0;
+        const cells = [
+          playerCell,
+          `${summary.topSpeed.toFixed(1)}`,
+          `${averageSpeed.toFixed(1)}`,
+          `${summary.distance.toFixed(1)}`,
+        ];
+        for (const value of cells) {
+          const cell = value instanceof HTMLElement ? value : document.createElement("td");
+          if (!(value instanceof HTMLElement)) cell.textContent = value;
+          row.appendChild(cell);
+        }
+        row.addEventListener("click", () => setSelectedPlayer(summary.trackId));
+        row.addEventListener("keydown", (event) => {
+          if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            setSelectedPlayer(summary.trackId);
+          }
+        });
+        playersTable.appendChild(row);
+      }
+    }
+
+    function getFrameSpaceControl(frame, columns = 16, rows = 10) {
+      const players = frame.players.filter(
+        (player) => (player.team === "HOME" || player.team === "AWAY") && player.pitch_xy
+      );
+      if (!players.length) return null;
+
+      let homeCells = 0;
+      for (let row = 0; row < rows; row++) {
+        const y = ((row + 0.5) / rows) * PITCH_H;
+        for (let column = 0; column < columns; column++) {
+          const x = ((column + 0.5) / columns) * PITCH_W;
+          let closest = null;
+          let bestDistance = Infinity;
+          for (const player of players) {
+            const dx = x - player.pitch_xy[0];
+            const dy = y - player.pitch_xy[1];
+            const distance = dx * dx + dy * dy;
+            if (distance < bestDistance) {
+              closest = player;
+              bestDistance = distance;
+            }
+          }
+          if (closest?.team === "HOME") homeCells++;
+        }
+      }
+      return homeCells / (columns * rows);
+    }
+
+    function updateMatchSummary(data) {
+      if (!data?.frames?.length) {
+        resetMatchSummary();
+        return;
+      }
+
+      const teamStats = {
+        HOME: { trackIds: new Set(), speedTotal: 0, speedSamples: 0, topSpeed: 0, widthTotal: 0, widthSamples: 0 },
+        AWAY: { trackIds: new Set(), speedTotal: 0, speedSamples: 0, topSpeed: 0, widthTotal: 0, widthSamples: 0 },
+      };
+      const playerStats = new Map();
+      let homePossession = 0;
+      let awayPossession = 0;
+      let sampledControl = 0;
+      let controlSamples = 0;
+      const sampleStep = Math.max(1, Math.floor(data.frames.length / 180));
+      const lastPositions = new Map();
+
+      for (let index = 0; index < data.frames.length; index++) {
+        const frame = data.frames[index];
+        if (frame.is_scene_cut) lastPositions.clear();
+        for (const player of frame.players) {
+          let summary = playerStats.get(player.track_id);
+          if (!summary) {
+            summary = {
+              trackId: player.track_id,
+              team: player.team,
+              topSpeed: 0,
+              speedTotal: 0,
+              speedSamples: 0,
+              distance: 0,
+            };
+            playerStats.set(player.track_id, summary);
+          }
+          if (player.team === "HOME" || player.team === "AWAY") {
+            summary.team = player.team;
+            const team = teamStats[player.team];
+            team.trackIds.add(player.track_id);
+            team.speedTotal += player.speed_kmh;
+            team.speedSamples++;
+            team.topSpeed = Math.max(team.topSpeed, player.speed_kmh);
+          }
+          summary.topSpeed = Math.max(summary.topSpeed, player.speed_kmh);
+          summary.speedTotal += player.speed_kmh;
+          summary.speedSamples++;
+
+          if (player.pitch_xy) {
+            const previous = lastPositions.get(player.track_id);
+            if (previous && !frame.is_scene_cut) {
+              const elapsed = frame.timestamp_sec - previous.timestamp;
+              const distance = Math.hypot(
+                player.pitch_xy[0] - previous.point[0],
+                player.pitch_xy[1] - previous.point[1],
+              );
+              if (elapsed > 0 && elapsed <= 0.75 && distance <= elapsed * 12) {
+                summary.distance += distance;
+              }
+            }
+            lastPositions.set(player.track_id, {
+              point: player.pitch_xy,
+              timestamp: frame.timestamp_sec,
+            });
+          } else {
+            lastPositions.delete(player.track_id);
+          }
+        }
+        const carrier = frame.players.find((player) => player.has_ball);
+        if (carrier?.team === "HOME") homePossession++;
+        else if (carrier?.team === "AWAY") awayPossession++;
+        if (index % sampleStep === 0 && !frame.is_scene_cut) {
+          const control = getFrameSpaceControl(frame);
+          if (control !== null) {
+            sampledControl += control;
+            controlSamples++;
+          }
+          for (const teamName of ["HOME", "AWAY"]) {
+            const ys = frame.players
+              .filter((player) => player.team === teamName && player.pitch_xy)
+              .map((player) => player.pitch_xy[1]);
+            if (ys.length >= 2) {
+              const team = teamStats[teamName];
+              team.widthTotal += Math.max(...ys) - Math.min(...ys);
+              team.widthSamples++;
+            }
+          }
+        }
+      }
+
+      playerSummaryStats = playerStats;
+      playerPeakSpeeds = new Map([...playerStats].map(([trackId, summary]) => [trackId, summary.topSpeed]));
+      const totalPossession = homePossession + awayPossession;
+      const homePossessionPct = totalPossession
+        ? (homePossession / totalPossession) * 100
+        : null;
+      const meanHomeControlPct = controlSamples
+        ? (sampledControl / controlSamples) * 100
+        : null;
+      const home = teamStats.HOME;
+      const away = teamStats.AWAY;
+      const average = (team) => team.speedSamples ? team.speedTotal / team.speedSamples : null;
+      const width = (team) => team.widthSamples ? team.widthTotal / team.widthSamples : null;
+      matchSummarySection.hidden = false;
+      matchEmpty.hidden = true;
+      matchMetrics.replaceChildren();
+      renderComparisonMetric("Pitch Control %", meanHomeControlPct, meanHomeControlPct === null ? null : 100 - meanHomeControlPct, "", 0);
+      renderComparisonMetric("Possession %", homePossessionPct, homePossessionPct === null ? null : 100 - homePossessionPct, "", 0);
+      renderComparisonMetric("Top Speed km/h", home.trackIds.size ? home.topSpeed : null, away.trackIds.size ? away.topSpeed : null, "", 1);
+      renderComparisonMetric("Avg Speed km/h", average(home), average(away), "", 1);
+      renderComparisonMetric("Players", home.trackIds.size, away.trackIds.size, "", 0);
+      renderComparisonMetric("Team Width m", width(home), width(away), "", 1);
+      renderPlayersTable();
+    }
+
     function updateLiveStats(frame, currentTime) {
       statTime.textContent = formatTime(currentTime);
       if (!frame || frame.is_scene_cut) {
@@ -2115,6 +2734,7 @@
         statHomography.textContent = frame && frame.is_scene_cut ? "0% · Cut" : "—";
         statHomography.className = frame && frame.is_scene_cut ? "mono conf-low" : "mono";
         radarCanvas.classList.toggle("low-confidence", Boolean(frame && frame.is_scene_cut));
+        updateSelectedPlayerDetails(frame);
         return;
       }
 
@@ -2137,25 +2757,24 @@
       let homeCount = 0;
       let awayCount = 0;
       let carrier = null;
-      let topPlayer = null;
+      let selectedPlayer = null;
 
       for (const p of frame.players) {
         if (p.team === "HOME") homeCount++;
         else if (p.team === "AWAY") awayCount++;
         if (p.has_ball) carrier = p;
-        if (!topPlayer || p.speed_kmh > topPlayer.speed_kmh) {
-          topPlayer = p;
-        }
+        if (p.track_id === selectedPlayerId) selectedPlayer = p;
       }
 
       statPlayers.innerHTML = `<span class="stat-home">${homeCount}</span><span class="stat-sep">/</span><span class="stat-away">${awayCount}</span>`;
       statPossession.textContent = carrier ? formatTeamLabel(carrier.team) : "—";
 
-      if (topPlayer && topPlayer.speed_kmh > 0) {
-        statSpeed.textContent = `${topPlayer.speed_kmh.toFixed(1)} km/h · #${topPlayer.track_id}`;
+      if (selectedPlayer) {
+        statSpeed.textContent = `${selectedPlayer.speed_kmh.toFixed(1)} km/h`;
       } else {
         statSpeed.textContent = "—";
       }
+      updateSelectedPlayerDetails(frame);
     }
 
     /* ---------- AR overlay drawing ---------- */
@@ -2171,27 +2790,12 @@
     }
 
     function drawCalibrationOverlay(ctx, sx, sy) {
-      if (!clickedPoints.length) return;
-
-      if (clickedPoints.length > 1) {
-        ctx.beginPath();
-        clickedPoints.forEach((pt, idx) => {
-          const x = pt[0] * sx;
-          const y = pt[1] * sy;
-          if (idx === 0) ctx.moveTo(x, y);
-          else ctx.lineTo(x, y);
-        });
-        if (clickedPoints.length === 4) ctx.closePath();
-        ctx.strokeStyle = "rgba(163, 217, 119, 0.75)";
-        ctx.lineWidth = 1.5;
-        ctx.stroke();
-      }
-
       clickedPoints.forEach((pt, idx) => {
         const x = pt[0] * sx;
         const y = pt[1] * sy;
+        const color = "#a3d977";
 
-        ctx.strokeStyle = "#a3d977";
+        ctx.strokeStyle = color;
         ctx.lineWidth = 1.5;
         ctx.beginPath();
         ctx.moveTo(x - 7, y);
@@ -2202,7 +2806,7 @@
 
         ctx.beginPath();
         ctx.arc(x, y, 2.5, 0, Math.PI * 2);
-        ctx.fillStyle = "#a3d977";
+        ctx.fillStyle = color;
         ctx.fill();
 
         const label = String(idx + 1);
@@ -2213,7 +2817,7 @@
         drawRoundedRect(ctx, x + 8, y - 22, pillW, pillH, 4);
         ctx.fillStyle = "rgba(12, 13, 15, 0.84)";
         ctx.fill();
-        ctx.fillStyle = "#a3d977";
+        ctx.fillStyle = color;
         ctx.textAlign = "left";
         ctx.textBaseline = "middle";
         ctx.fillText(label, x + 13, y - 13);
@@ -2276,6 +2880,7 @@
         const fx = p.foot_xy[0] * sx;
         const fy = p.foot_xy[1] * sy;
         const color = TEAM_COLORS[p.team] || TEAM_COLORS.UNKNOWN;
+        const selected = p.track_id === selectedPlayerId;
 
         let rx = 14;
         if (p.bbox && p.bbox.length === 4) {
@@ -2287,15 +2892,24 @@
         if (p.is_predicted) {
           arCtx.setLineDash([4, 3]);
           arCtx.globalAlpha = 0.6;
+        } else if (selectedPlayerId !== null && !selected) {
+          arCtx.globalAlpha = 0.38;
+        }
+        if (selected) {
+          arCtx.beginPath();
+          arCtx.ellipse(fx, fy, rx + 7, ry + 7, 0, 0, Math.PI * 2);
+          arCtx.strokeStyle = "#ffffff";
+          arCtx.lineWidth = 3;
+          arCtx.stroke();
         }
         arCtx.beginPath();
         arCtx.ellipse(fx, fy, rx, ry, 0, 0, Math.PI * 2);
-        arCtx.strokeStyle = p.has_ball ? "#ffffff" : color;
-        arCtx.lineWidth = 2;
+        arCtx.strokeStyle = selected || p.has_ball ? "#ffffff" : color;
+        arCtx.lineWidth = selected ? 3 : 2;
         arCtx.stroke();
         arCtx.restore();
 
-        if (showLabels && p.speed_kmh > 18) {
+        if (showLabels && selected) {
           const text = `#${p.track_id} · ${p.speed_kmh.toFixed(1)} km/h`;
           arCtx.font = '500 11px "JetBrains Mono", monospace';
           const tw = arCtx.measureText(text).width;
@@ -2338,10 +2952,197 @@
       requestAnimationFrame(renderLoop);
     }
 
+    async function restoreLastJob() {
+      let saved;
+      try {
+        const raw = sessionStorage.getItem(SESSION_JOB_KEY);
+        if (!raw) return;
+        saved = JSON.parse(raw);
+      } catch (error) {
+        setStatus(`Could not read the saved session: ${error.message}`, "error");
+        return;
+      }
+
+      if (!saved || typeof saved.job_id !== "string" || !/^[a-f0-9]{8}$/.test(saved.job_id)) {
+        sessionStorage.removeItem(SESSION_JOB_KEY);
+        return;
+      }
+
+      try {
+        const response = await fetch(`/api/job/${saved.job_id}`);
+        if (!response.ok) {
+          if (response.status === 404) {
+            sessionStorage.removeItem(SESSION_JOB_KEY);
+            return;
+          }
+          throw new Error(`Could not restore clip (HTTP ${response.status})`);
+        }
+
+        currentJob = await response.json();
+        if (!currentJob || currentJob.job_id !== saved.job_id || !currentJob.video_url) {
+          throw new Error("The saved clip metadata is invalid.");
+        }
+
+        trackingData = null;
+        calibrationApplied = false;
+        analysisInProgress = false;
+        const trackingResponse = await fetch(`/media/${saved.job_id}/tracking.json`);
+        if (trackingResponse.ok) {
+          const restoredTracking = await trackingResponse.json();
+          if (!restoredTracking || !Array.isArray(restoredTracking.frames)) {
+            throw new Error("The saved analysis data is invalid.");
+          }
+          trackingData = restoredTracking;
+        } else if (trackingResponse.status !== 404) {
+          throw new Error(`Could not load saved analysis (HTTP ${trackingResponse.status})`);
+        }
+
+        const dimensions = trackingData
+          ? {
+            length: trackingData.pitch_length_m ?? 105,
+            width: trackingData.pitch_width_m ?? 68,
+          }
+          : {
+            length: Number.isFinite(saved.pitch_length_m) && saved.pitch_length_m > 0
+              ? saved.pitch_length_m
+              : 105,
+            width: Number.isFinite(saved.pitch_width_m) && saved.pitch_width_m > 0
+              ? saved.pitch_width_m
+              : 68,
+          };
+        pitchLengthInput.value = String(dimensions.length);
+        pitchWidthInput.value = String(dimensions.width);
+
+        clickedPoints = [];
+        selectedPitchPoints = [];
+        selectedLandmarkIds = [];
+        activeCalibrationPointIndex = null;
+        draggingCalibrationPointIndex = null;
+        calibrationPointerId = null;
+        calibrationEstimate = saved.auto_calibration
+          && typeof saved.auto_calibration === "object"
+          && Array.isArray(saved.auto_calibration.points)
+          ? saved.auto_calibration
+          : null;
+        const imagePoints = Array.isArray(saved.image_points) ? saved.image_points : [];
+        const landmarkIds = Array.isArray(saved.landmark_ids) ? saved.landmark_ids : [];
+        const validImagePoints = imagePoints.filter((point) =>
+          Array.isArray(point)
+          && point.length === 2
+          && point.every(Number.isFinite)
+          && point[0] >= 0
+          && point[1] >= 0
+          && point[0] <= currentJob.width
+          && point[1] <= currentJob.height
+        );
+        if (calibrationEstimate) {
+          clickedPoints = validImagePoints;
+          if (calibrationEstimate.points.length !== clickedPoints.length) {
+            calibrationEstimate = null;
+          }
+        }
+        if (!calibrationEstimate) {
+          const seenLandmarks = new Set();
+          for (let index = 0; index < Math.min(imagePoints.length, landmarkIds.length); index++) {
+            const point = imagePoints[index];
+            const landmarkId = landmarkIds[index];
+            if (
+              !Array.isArray(point)
+              || point.length !== 2
+              || !point.every(Number.isFinite)
+              || point[0] < 0
+              || point[1] < 0
+              || point[0] > currentJob.width
+              || point[1] > currentJob.height
+              || typeof landmarkId !== "string"
+              || seenLandmarks.has(landmarkId)
+            ) {
+              continue;
+            }
+            seenLandmarks.add(landmarkId);
+            clickedPoints.push(point);
+            selectedLandmarkIds.push(landmarkId);
+          }
+        }
+        activeCalibrationPointIndex = clickedPoints.length ? clickedPoints.length - 1 : null;
+
+        anchorTimeSec = Number.isFinite(saved.anchor_time_sec) && saved.anchor_time_sec >= 0
+          ? saved.anchor_time_sec
+          : 0;
+        calibrationApplied = Boolean(saved.calibration_applied || trackingData);
+        if (saved.quality_mode === "fast" || saved.quality_mode === "accurate") {
+          qualitySelect.value = saved.quality_mode;
+        }
+        selectedPlayerId = null;
+        playerPeakSpeeds = new Map();
+        previousCalibration = null;
+        calibrating = false;
+        setPitchDimensionsDisabled(false);
+        qualitySelect.disabled = false;
+        forceReprocess.checked = false;
+        stopProgressPolling();
+        setProgressBar(false);
+
+        video.src = currentJob.video_url;
+        video.addEventListener("loadedmetadata", () => {
+          if (anchorTimeSec > 0 && anchorTimeSec < video.duration) {
+            video.currentTime = anchorTimeSec;
+          }
+          syncTimeUI();
+        }, { once: true });
+        if (currentJob.width && currentJob.height) {
+          videoWrap.style.aspectRatio = `${currentJob.width} / ${currentJob.height}`;
+        }
+        videoWrap.dataset.empty = "false";
+        player.dataset.loaded = "true";
+        fitVideoFrame(currentJob.width, currentJob.height);
+        clipName.textContent = currentJob.file_name || "Restored clip";
+        brandGroup.classList.add("has-clip");
+        applyPitchDimensions(dimensions.length, dimensions.width);
+        updateCalibUI();
+        calibBtn.classList.toggle("done", clickedPoints.length >= 4);
+        calibBtn.classList.remove("active");
+
+        if (trackingData) {
+          updateMatchSummary(trackingData);
+          deviceBadge.textContent = String(trackingData.device || "—").toUpperCase();
+          strideBadge.textContent = String(trackingData.stride ?? "—");
+          framesBadge.textContent = String(trackingData.total_frames ?? "—");
+          updateSelectedPlayerDetails(getInterpolatedFrame(video.currentTime));
+          setStatus(`Restored analyzed clip · ${trackingData.total_frames ?? trackingData.frames.length} frames`, "done");
+        } else {
+          resetLiveStats();
+          resetMatchSummary();
+          setStatus("Restored clip · calibration and analysis are ready", "done");
+          try {
+            const statusResponse = await fetch(`/api/status/${saved.job_id}`);
+            if (statusResponse.ok) {
+              const status = await statusResponse.json();
+              if (status.status === "running") {
+                analysisInProgress = true;
+                qualitySelect.disabled = true;
+                setPitchDimensionsDisabled(true);
+                setProgressBar(true, status.progress_pct ?? 0, "Analysis running", formatEta(status.eta_sec));
+                updateWorkflowUI();
+                startStatusPolling(saved.job_id);
+              }
+            }
+          } catch (error) {
+            setStatus(`Restored clip, but could not check analysis status: ${error.message}`, "error");
+          }
+        }
+        drawPitchFrame(trackingData ? getNearestFrame(video.currentTime) : null);
+        updateWorkflowUI();
+        ensureRenderLoop();
+      } catch (error) {
+        setStatus(`Could not restore saved session: ${error.message}`, "error");
+      }
+    }
+
     function renderLoop() {
       if (currentJob) {
         const idx = trackingData ? getNearestFrameIndex(video.currentTime) : -1;
-        const frame = idx >= 0 ? trackingData.frames[idx] : null;
+        const frame = idx >= 0 ? getInterpolatedFrame(video.currentTime) : null;
         const trail = idx >= 0 && toggleBallTrail.checked ? getBallTrailFrames(idx, 1.5) : [];
         drawArOverlay(frame, trail);
         drawPitchFrame(frame, trail);
@@ -2360,8 +3161,12 @@
       requestAnimationFrame(renderLoop);
     }
 
+    fitRadarCanvas();
+    fitEmptyStage();
     rebuildPitchCache();
     drawPitchFrame(null);
+    updateWorkflowUI();
+    restoreLastJob();
   </script>
 </body>
 </html>

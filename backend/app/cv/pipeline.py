@@ -1,6 +1,6 @@
 import time
 import threading
-from collections import deque
+from collections import Counter, deque
 from pathlib import Path
 from typing import List, Tuple, Optional, Dict, Callable, Literal
 
@@ -12,10 +12,13 @@ from trackers import ByteTrackTracker
 from sklearn.cluster import KMeans
 from rfdetr import RFDETRNano
 
-from app.schemas import MatchAnalysis, FrameRecord, PlayerFrameState, BallFrameState
+from app.schemas import MatchAnalysis, FrameRecord, PlayerFrameState, BallFrameState, PitchDimensions
+from app.cv.calibration import fit_pitch_homography
 
 PITCH_LENGTH = 105.0
 PITCH_WIDTH = 68.0
+MAX_TRACK_GAP_SEC = 0.3
+SPEED_WINDOW = 7
 
 
 def get_compute_device() -> str:
@@ -26,13 +29,100 @@ def get_compute_device() -> str:
     return "cpu"
 
 
+def get_detection_cache_config(
+    quality_mode: Literal["fast", "accurate"],
+    device: Optional[str] = None,
+) -> Dict[str, object]:
+    selected_device = device or get_compute_device()
+    resolution = 768 if quality_mode == "accurate" else 512
+    stride = 1 if selected_device in ("cuda", "mps") else (2 if quality_mode == "accurate" else 3)
+    return {
+        "version": 1,
+        "model": "RFDETRNano",
+        "tracker": "ByteTrack",
+        "quality_mode": quality_mode,
+        "resolution": resolution,
+        "stride": stride,
+        "device": selected_device,
+        "person_threshold": 0.30,
+        "nms_iou_threshold": 0.45,
+        "ball_threshold": 0.15,
+    }
+
+
 def _lerp(a: float, b: float, alpha: float) -> float:
     return a + (b - a) * alpha
 
 
-def _interpolate_skipped_frames(records: List[FrameRecord], fps: float) -> List[FrameRecord]:
-    """Linearly interpolates foot_xy, bbox, pitch_xy, and ball between processed frames (skipping scene cuts)."""
-    if len(records) < 2:
+def _interpolate_player(
+    first: PlayerFrameState,
+    second: PlayerFrameState,
+    alpha: float,
+    predicted: bool,
+) -> PlayerFrameState:
+    bbox = tuple(
+        int(round(_lerp(a, b, alpha)))
+        for a, b in zip(first.bbox, second.bbox)
+    )
+    foot_xy = tuple(
+        int(round(_lerp(a, b, alpha)))
+        for a, b in zip(first.foot_xy, second.foot_xy)
+    )
+    if first.pitch_xy is not None and second.pitch_xy is not None:
+        pitch_xy = tuple(
+            round(_lerp(a, b, alpha), 2)
+            for a, b in zip(first.pitch_xy, second.pitch_xy)
+        )
+    else:
+        pitch_xy = first.pitch_xy if alpha < 0.5 else second.pitch_xy
+    return PlayerFrameState(
+        track_id=first.track_id,
+        team=first.team if alpha < 0.5 else second.team,
+        bbox=bbox,
+        foot_xy=foot_xy,
+        pitch_xy=pitch_xy,
+        speed_kmh=round(_lerp(first.speed_kmh, second.speed_kmh, alpha), 1),
+        is_predicted=predicted,
+        has_ball=first.has_ball if alpha < 0.5 else second.has_ball,
+    )
+
+
+def _interpolate_ball(
+    first: BallFrameState,
+    second: BallFrameState,
+    alpha: float,
+) -> BallFrameState:
+    bbox = tuple(
+        int(round(_lerp(a, b, alpha)))
+        for a, b in zip(first.bbox, second.bbox)
+    )
+    center_xy = tuple(
+        int(round(_lerp(a, b, alpha)))
+        for a, b in zip(first.center_xy, second.center_xy)
+    )
+    if first.pitch_xy is not None and second.pitch_xy is not None:
+        pitch_xy = tuple(
+            round(_lerp(a, b, alpha), 2)
+            for a, b in zip(first.pitch_xy, second.pitch_xy)
+        )
+    else:
+        pitch_xy = first.pitch_xy if alpha < 0.5 else second.pitch_xy
+    return BallFrameState(
+        bbox=bbox,
+        center_xy=center_xy,
+        pitch_xy=pitch_xy,
+        confidence=round(_lerp(first.confidence, second.confidence, alpha), 3),
+        is_interpolated=True,
+    )
+
+
+def _interpolate_skipped_frames(
+    records: List[FrameRecord],
+    fps: float,
+    max_gap_sec: float = MAX_TRACK_GAP_SEC,
+) -> List[FrameRecord]:
+    """Interpolate sparse frames and bridge only short same-track detection gaps."""
+    if not records:
         return records
 
     result: List[FrameRecord] = []
@@ -43,6 +133,8 @@ def _interpolate_skipped_frames(records: List[FrameRecord], fps: float) -> List[
 
         gap = next_rec.frame_idx - prev_rec.frame_idx
         if gap <= 1 or prev_rec.is_scene_cut or next_rec.is_scene_cut:
+            continue
+        if fps <= 0 or gap / fps > max_gap_sec:
             continue
 
         prev_players = {p.track_id: p for p in prev_rec.players}
@@ -55,74 +147,22 @@ def _interpolate_skipped_frames(records: List[FrameRecord], fps: float) -> List[
             interp_conf = round(_lerp(prev_rec.homography_confidence, next_rec.homography_confidence, alpha), 3)
 
             interp_players: List[PlayerFrameState] = []
-            for tid, p0 in prev_players.items():
+            for tid in prev_players.keys() | next_players.keys():
+                p0 = prev_players.get(tid)
                 p1 = next_players.get(tid)
-                if p1 is None:
-                    continue
-
-                bbox = (
-                    int(round(_lerp(p0.bbox[0], p1.bbox[0], alpha))),
-                    int(round(_lerp(p0.bbox[1], p1.bbox[1], alpha))),
-                    int(round(_lerp(p0.bbox[2], p1.bbox[2], alpha))),
-                    int(round(_lerp(p0.bbox[3], p1.bbox[3], alpha))),
-                )
-                foot_xy = (
-                    int(round(_lerp(p0.foot_xy[0], p1.foot_xy[0], alpha))),
-                    int(round(_lerp(p0.foot_xy[1], p1.foot_xy[1], alpha))),
-                )
-                if p0.pitch_xy is not None and p1.pitch_xy is not None:
-                    pitch_xy: Optional[Tuple[float, float]] = (
-                        round(_lerp(p0.pitch_xy[0], p1.pitch_xy[0], alpha), 2),
-                        round(_lerp(p0.pitch_xy[1], p1.pitch_xy[1], alpha), 2),
-                    )
-                else:
-                    pitch_xy = p0.pitch_xy if alpha < 0.5 else p1.pitch_xy
-
-                speed = round(_lerp(p0.speed_kmh, p1.speed_kmh, alpha), 1)
-                has_ball = p0.has_ball if alpha < 0.5 else p1.has_ball
-                team = p0.team if alpha < 0.5 else p1.team
-
-                interp_players.append(
-                    PlayerFrameState(
-                        track_id=tid,
-                        team=team,
-                        bbox=bbox,
-                        foot_xy=foot_xy,
-                        pitch_xy=pitch_xy,
-                        speed_kmh=speed,
-                        is_predicted=False,
-                        has_ball=has_ball,
-                    )
-                )
+                if p0 is not None and p1 is not None:
+                    interp_players.append(_interpolate_player(p0, p1, alpha, True))
+                elif (step if p0 is not None else gap - step) / fps <= max_gap_sec:
+                    nearby_player = p0 if p0 is not None else p1
+                    interp_players.append(nearby_player.model_copy(update={"is_predicted": True}))
 
             interp_ball: Optional[BallFrameState] = None
             if prev_rec.ball is not None and next_rec.ball is not None:
-                b0, b1 = prev_rec.ball, next_rec.ball
-                b_bbox = (
-                    int(round(_lerp(b0.bbox[0], b1.bbox[0], alpha))),
-                    int(round(_lerp(b0.bbox[1], b1.bbox[1], alpha))),
-                    int(round(_lerp(b0.bbox[2], b1.bbox[2], alpha))),
-                    int(round(_lerp(b0.bbox[3], b1.bbox[3], alpha))),
-                )
-                b_center = (
-                    int(round(_lerp(b0.center_xy[0], b1.center_xy[0], alpha))),
-                    int(round(_lerp(b0.center_xy[1], b1.center_xy[1], alpha))),
-                )
-                if b0.pitch_xy is not None and b1.pitch_xy is not None:
-                    b_pitch: Optional[Tuple[float, float]] = (
-                        round(_lerp(b0.pitch_xy[0], b1.pitch_xy[0], alpha), 2),
-                        round(_lerp(b0.pitch_xy[1], b1.pitch_xy[1], alpha), 2),
-                    )
-                else:
-                    b_pitch = b0.pitch_xy if alpha < 0.5 else b1.pitch_xy
-
-                interp_ball = BallFrameState(
-                    bbox=b_bbox,
-                    center_xy=b_center,
-                    pitch_xy=b_pitch,
-                    confidence=round(_lerp(b0.confidence, b1.confidence, alpha), 3),
-                    is_interpolated=True,
-                )
+                interp_ball = _interpolate_ball(prev_rec.ball, next_rec.ball, alpha)
+            elif (step if prev_rec.ball is not None else gap - step) / fps <= max_gap_sec:
+                nearby_ball = prev_rec.ball if prev_rec.ball is not None else next_rec.ball
+                if nearby_ball is not None:
+                    interp_ball = nearby_ball.model_copy(update={"is_interpolated": True})
 
             result.append(
                 FrameRecord(
@@ -137,15 +177,124 @@ def _interpolate_skipped_frames(records: List[FrameRecord], fps: float) -> List[
             )
 
     result.append(records[-1])
+
+    track_positions: Dict[int, List[Tuple[int, PlayerFrameState]]] = {}
+    ball_positions: List[Tuple[int, BallFrameState]] = []
+    for index, record in enumerate(result):
+        for player in record.players:
+            track_positions.setdefault(player.track_id, []).append((index, player))
+        if record.ball is not None:
+            ball_positions.append((index, record.ball))
+
+    def crosses_scene_cut(first_index: int, second_index: int) -> bool:
+        return any(result[index].is_scene_cut for index in range(first_index + 1, second_index + 1))
+
+    for positions in track_positions.values():
+        for (first_index, first), (second_index, second) in zip(positions, positions[1:]):
+            if second_index <= first_index + 1 or crosses_scene_cut(first_index, second_index):
+                continue
+            elapsed = result[second_index].timestamp_sec - result[first_index].timestamp_sec
+            if elapsed <= 0 or elapsed > max_gap_sec:
+                continue
+            for index in range(first_index + 1, second_index):
+                record = result[index]
+                if any(player.track_id == first.track_id for player in record.players):
+                    continue
+                alpha = (
+                    (record.timestamp_sec - result[first_index].timestamp_sec) / elapsed
+                )
+                record.players.append(_interpolate_player(first, second, alpha, True))
+
+        first_index, first = positions[0]
+        for index in range(first_index - 1, -1, -1):
+            if result[index].is_scene_cut or result[index + 1].is_scene_cut:
+                break
+            elapsed = first.timestamp_sec - result[index].timestamp_sec
+            if elapsed > max_gap_sec:
+                break
+            result[index].players.append(first.model_copy(update={"is_predicted": True}))
+
+        last_index, last = positions[-1]
+        for index in range(last_index + 1, len(result)):
+            if result[index].is_scene_cut:
+                break
+            elapsed = result[index].timestamp_sec - last.timestamp_sec
+            if elapsed > max_gap_sec:
+                break
+            result[index].players.append(last.model_copy(update={"is_predicted": True}))
+
+    for (first_index, first), (second_index, second) in zip(ball_positions, ball_positions[1:]):
+        if second_index <= first_index + 1 or crosses_scene_cut(first_index, second_index):
+            continue
+        elapsed = result[second_index].timestamp_sec - result[first_index].timestamp_sec
+        if elapsed <= 0 or elapsed > max_gap_sec:
+            continue
+        for index in range(first_index + 1, second_index):
+            if result[index].ball is not None:
+                continue
+            alpha = (result[index].timestamp_sec - result[first_index].timestamp_sec) / elapsed
+            result[index].ball = _interpolate_ball(first, second, alpha)
+
+    if ball_positions:
+        first_index, first_ball = ball_positions[0]
+        for index in range(first_index - 1, -1, -1):
+            if result[index].is_scene_cut or result[index + 1].is_scene_cut:
+                break
+            elapsed = result[first_index].timestamp_sec - result[index].timestamp_sec
+            if elapsed > max_gap_sec:
+                break
+            result[index].ball = first_ball.model_copy(update={"is_interpolated": True})
+
+        last_index, last_ball = ball_positions[-1]
+        for index in range(last_index + 1, len(result)):
+            if result[index].is_scene_cut:
+                break
+            elapsed = result[index].timestamp_sec - result[last_index].timestamp_sec
+            if elapsed > max_gap_sec:
+                break
+            result[index].ball = last_ball.model_copy(update={"is_interpolated": True})
+
     return result
 
 
-def _clean_ball_trajectory(records: List[FrameRecord], fps: float) -> None:
+def _compute_smoothed_speed_kmh(
+    track_id: int,
+    pitch_xy: Optional[Tuple[float, float]],
+    dt: float,
+    previous_positions: Dict[int, Tuple[float, float]],
+    speed_history: Dict[int, deque],
+) -> float:
+    if pitch_xy is None or dt <= 0:
+        return 0.0
+    previous = previous_positions.get(track_id)
+    previous_positions[track_id] = pitch_xy
+    history = speed_history.setdefault(track_id, deque(maxlen=SPEED_WINDOW))
+    if previous is None:
+        return 0.0
+
+    raw_kmh = float(np.hypot(pitch_xy[0] - previous[0], pitch_xy[1] - previous[1])) / dt * 3.6
+    if raw_kmh <= 37.5:
+        history.append(raw_kmh)
+    if not history:
+        return 0.0
+    return round(float(np.mean(history)), 1)
+
+
+def _clean_ball_trajectory(
+    records: List[FrameRecord],
+    fps: float,
+    pitch_length_m: float = PITCH_LENGTH,
+    pitch_width_m: float = PITCH_WIDTH,
+) -> None:
     """Post-processes ball detections in place: removes static pitch spots/marks and interpolates short gaps (<= 0.4s)."""
     if not records:
         return
 
-    pitch_spots = ((52.5, 34.0), (11.0, 34.0), (94.0, 34.0))
+    pitch_spots = (
+        (pitch_length_m / 2.0, pitch_width_m / 2.0),
+        (11.0, pitch_width_m / 2.0),
+        (pitch_length_m - 11.0, pitch_width_m / 2.0),
+    )
 
     # 1. Drop ball detections within 1.0m of centre/penalty spots if no player is within 2.5m
     for rec in records:
@@ -264,8 +413,30 @@ class SceneCutDetector:
 class TeamClusterer:
     """Separates teams in perceptual CIELAB space with spatial outlier heuristics."""
 
-    def __init__(self):
+    def __init__(self, pitch_length_m: float = PITCH_LENGTH):
         self.kmeans: Optional[KMeans] = None
+        self.pitch_length_m = pitch_length_m
+        self.team_votes: Dict[int, deque] = {}
+        self.stable_teams: Dict[int, str] = {}
+
+    def reset_votes(self) -> None:
+        self.team_votes.clear()
+        self.stable_teams.clear()
+
+    def smooth_team(self, track_id: int, team: str) -> str:
+        if team not in ("HOME", "AWAY"):
+            return team
+
+        votes = self.team_votes.setdefault(track_id, deque(maxlen=7))
+        votes.append(team)
+        counts = Counter(votes)
+        winner = counts.most_common(1)[0][0]
+        stable = self.stable_teams.get(track_id)
+        if stable is None and counts[winner] >= 2:
+            self.stable_teams[track_id] = winner
+        elif stable is not None and winner != stable and counts[winner] >= 4:
+            self.stable_teams[track_id] = winner
+        return self.stable_teams.get(track_id, team)
 
     @staticmethod
     def _sample_jersey_lab(frame: np.ndarray, bbox: np.ndarray) -> np.ndarray:
@@ -297,25 +468,60 @@ class TeamClusterer:
         dists = np.linalg.norm(self.kmeans.cluster_centers_ - lab, axis=1)
         min_dist = float(np.min(dists))
         if min_dist > 38.0:
-            if pitch_xy and (pitch_xy[0] < 16.5 or pitch_xy[0] > PITCH_LENGTH - 16.5):
+            if pitch_xy and (pitch_xy[0] < 16.5 or pitch_xy[0] > self.pitch_length_m - 16.5):
                 return "GOALKEEPER"
             return "REFEREE"
         return "HOME" if int(np.argmin(dists)) == 0 else "AWAY"
 
 
+def _filter_off_pitch_detections(
+    detections: sv.Detections,
+    homography: "PitchHomography",
+) -> sv.Detections:
+    if homography.H is None or len(detections) == 0:
+        return detections
+
+    boxes = detections.xyxy
+    feet = np.column_stack(((boxes[:, 0] + boxes[:, 2]) / 2.0, boxes[:, 3])).astype(np.float32)
+    projected = cv2.perspectiveTransform(feet.reshape(-1, 1, 2), homography.H).reshape(-1, 2)
+    keep = (
+        (projected[:, 0] >= -2.0)
+        & (projected[:, 0] <= homography.pitch_length_m + 2.0)
+        & (projected[:, 1] >= -2.0)
+        & (projected[:, 1] <= homography.pitch_width_m + 2.0)
+    )
+    return detections[keep]
+
+
+def _prepare_person_detections(
+    detections: sv.Detections,
+    homography: "PitchHomography",
+) -> sv.Detections:
+    deduplicated = detections.with_nms(threshold=0.45, class_agnostic=False)
+    return _filter_off_pitch_detections(deduplicated, homography)
+
+
 class PitchHomography:
-    """Maps pixel coordinates to 105x68m pitch coordinates with bidirectional grass optical flow tracking."""
+    """Maps pixel coordinates into configurable metric pitch coordinates."""
 
     def __init__(
         self,
         image_pts: Optional[List[Tuple[float, float]]] = None,
         pitch_pts: Optional[List[Tuple[float, float]]] = None,
+        pitch_length_m: float = PITCH_LENGTH,
+        pitch_width_m: float = PITCH_WIDTH,
     ):
+        self.pitch_length_m = pitch_length_m
+        self.pitch_width_m = pitch_width_m
         self.H: Optional[np.ndarray] = None
         self.prev_gray: Optional[np.ndarray] = None
         self.prev_mask: Optional[np.ndarray] = None
         self.confidence: float = 0.0
-        if image_pts and pitch_pts and len(image_pts) >= 4:
+        if image_pts is not None or pitch_pts is not None:
+            if not image_pts and not pitch_pts:
+                return
+            if image_pts is None or pitch_pts is None:
+                raise ValueError("Calibration requires matching image and pitch points.")
             self.set_anchor(image_pts, pitch_pts)
 
     def set_anchor(
@@ -323,13 +529,16 @@ class PitchHomography:
         image_pts: List[Tuple[float, float]],
         pitch_pts: List[Tuple[float, float]],
     ) -> None:
-        src = np.array(image_pts, dtype=np.float32)
-        dst = np.array(pitch_pts, dtype=np.float32)
-        H, _ = cv2.findHomography(src, dst, cv2.RANSAC, 5.0)
-        self.H = H.astype(np.float64) if H is not None else None
+        homography, inliers = fit_pitch_homography(
+            image_pts,
+            pitch_pts,
+            self.pitch_length_m,
+            self.pitch_width_m,
+        )
+        self.H = homography
         self.prev_gray = None
         self.prev_mask = None
-        self.confidence = 1.0 if self.H is not None else 0.0
+        self.confidence = float(np.count_nonzero(inliers) / len(inliers))
 
     def reset(self) -> None:
         self.H = None
@@ -469,8 +678,8 @@ class PitchHomography:
             return None
         pt = np.array([[[float(pixel_xy[0]), float(pixel_xy[1])]]], dtype=np.float32)
         mapped = cv2.perspectiveTransform(pt, self.H.astype(np.float32))[0][0]
-        x = float(np.clip(mapped[0], -2.0, PITCH_LENGTH + 2.0))
-        y = float(np.clip(mapped[1], -2.0, PITCH_WIDTH + 2.0))
+        x = float(np.clip(mapped[0], -2.0, self.pitch_length_m + 2.0))
+        y = float(np.clip(mapped[1], -2.0, self.pitch_width_m + 2.0))
         return (round(x, 2), round(y, 2))
 
 
@@ -480,10 +689,22 @@ def reanchor_tracking_analysis(
     image_pts: List[Tuple[float, float]],
     pitch_pts: List[Tuple[float, float]],
     anchor_time_sec: float,
+    pitch_dimensions: Optional[PitchDimensions] = None,
 ) -> MatchAnalysis:
     """Re-anchors homography at anchor_time_sec and propagates forward with optical flow on existing detections."""
     if not analysis.frames:
         return analysis
+    if pitch_dimensions is None:
+        pitch_dimensions = PitchDimensions(
+            pitch_length_m=analysis.pitch_length_m,
+            pitch_width_m=analysis.pitch_width_m,
+        )
+    dimensions_changed = (
+        pitch_dimensions.pitch_length_m != analysis.pitch_length_m
+        or pitch_dimensions.pitch_width_m != analysis.pitch_width_m
+    )
+    if dimensions_changed:
+        anchor_time_sec = 0.0
 
     # Find nearest frame record to anchor_time_sec
     anchor_pos = min(
@@ -501,9 +722,14 @@ def reanchor_tracking_analysis(
         if rec.frame_idx == anchor_frame_idx or (rec.frame_idx - anchor_frame_idx) % stride == 0:
             key_records[rec.frame_idx] = rec
 
-    homography = PitchHomography(image_pts, pitch_pts)
+    homography = PitchHomography(
+        image_pts,
+        pitch_pts,
+        pitch_dimensions.pitch_length_m,
+        pitch_dimensions.pitch_width_m,
+    )
     prev_pitch_pos: Dict[int, Tuple[float, float]] = {}
-    prev_speed: Dict[int, float] = {}
+    speed_history: Dict[int, deque] = {}
 
     cap = cv2.VideoCapture(str(video_path))
     cap.set(cv2.CAP_PROP_POS_FRAMES, anchor_frame_idx)
@@ -522,7 +748,7 @@ def reanchor_tracking_analysis(
             if rec.is_scene_cut and cur_idx != anchor_frame_idx:
                 homography.reset()
                 prev_pitch_pos.clear()
-                prev_speed.clear()
+                speed_history.clear()
 
             excl: List[Tuple[int, int, int, int]] = [p.bbox for p in rec.players]
             if rec.ball is not None:
@@ -539,21 +765,13 @@ def reanchor_tracking_analysis(
             new_players: List[PlayerFrameState] = []
             for p in rec.players:
                 pxy = homography.to_pitch(p.foot_xy)
-                spd = 0.0
-                if pxy is not None and dt > 0:
-                    if p.track_id not in prev_pitch_pos:
-                        prev_pitch_pos[p.track_id] = pxy
-                        prev_speed[p.track_id] = 0.0
-                    else:
-                        px, py = prev_pitch_pos[p.track_id]
-                        dist_m = float(np.hypot(pxy[0] - px, pxy[1] - py))
-                        raw_kmh = (dist_m / dt) * 3.6
-                        if raw_kmh > 37.5:
-                            raw_kmh = prev_speed[p.track_id]
-                        smooth = 0.3 * raw_kmh + 0.7 * prev_speed[p.track_id]
-                        prev_pitch_pos[p.track_id] = pxy
-                        prev_speed[p.track_id] = smooth
-                        spd = round(smooth, 1)
+                spd = _compute_smoothed_speed_kmh(
+                    p.track_id,
+                    pxy,
+                    dt,
+                    prev_pitch_pos,
+                    speed_history,
+                )
 
                 new_players.append(
                     p.model_copy(update={"pitch_xy": pxy, "speed_kmh": spd})
@@ -572,10 +790,21 @@ def reanchor_tracking_analysis(
 
     cap.release()
 
-    propagated = _interpolate_skipped_frames(updated_keys, fps) if stride > 1 else updated_keys
-    _clean_ball_trajectory(propagated, fps)
+    propagated = _interpolate_skipped_frames(updated_keys, fps)
+    _clean_ball_trajectory(
+        propagated,
+        fps,
+        pitch_dimensions.pitch_length_m,
+        pitch_dimensions.pitch_width_m,
+    )
     combined = list(analysis.frames[:anchor_pos]) + propagated
-    return analysis.model_copy(update={"frames": combined, "total_frames": len(combined)})
+    return analysis.model_copy(
+        update={
+            "frames": combined,
+            "total_frames": len(combined),
+            **pitch_dimensions.model_dump(),
+        }
+    )
 
 
 class TacticalAnalyzer:
@@ -585,15 +814,20 @@ class TacticalAnalyzer:
         calib_pitch_pts: Optional[List[Tuple[float, float]]] = None,
         quality_mode: Literal["fast", "accurate"] = "fast",
         anchor_time_sec: float = 0.0,
+        pitch_length_m: float = PITCH_LENGTH,
+        pitch_width_m: float = PITCH_WIDTH,
     ):
+        pitch_dimensions = PitchDimensions(
+            pitch_length_m=pitch_length_m,
+            pitch_width_m=pitch_width_m,
+        )
+        self.pitch_length_m = pitch_dimensions.pitch_length_m
+        self.pitch_width_m = pitch_dimensions.pitch_width_m
         self.device = get_compute_device()
         self.quality_mode = quality_mode
-        if quality_mode == "fast":
-            resolution = 560
-            self.stride = 1 if self.device in ("cuda", "mps") else 3
-        else:
-            resolution = 768
-            self.stride = 1 if self.device in ("cuda", "mps") else 2
+        self.detector_config = get_detection_cache_config(quality_mode, self.device)
+        resolution = int(self.detector_config["resolution"])
+        self.stride = int(self.detector_config["stride"])
 
         self.calib_image_pts = calib_image_pts
         self.calib_pitch_pts = calib_pitch_pts
@@ -602,30 +836,25 @@ class TacticalAnalyzer:
         self.model = RFDETRNano(resolution=resolution)
         self.tracker = ByteTrackTracker(frame_rate=30)
         self.cut_detector = SceneCutDetector()
-        self.clusterer = TeamClusterer()
+        self.clusterer = TeamClusterer(self.pitch_length_m)
         self.homography = PitchHomography(
             calib_image_pts if self.anchor_time_sec == 0.0 else None,
             calib_pitch_pts if self.anchor_time_sec == 0.0 else None,
+            self.pitch_length_m,
+            self.pitch_width_m,
         )
         self.prev_pitch_pos: Dict[int, Tuple[float, float]] = {}
-        self.prev_speed: Dict[int, float] = {}
+        self.speed_history: Dict[int, deque] = {}
+        self.detection_cache: List[Dict[str, object]] = []
 
     def _compute_speed_kmh(self, track_id: int, pitch_xy: Optional[Tuple[float, float]], dt: float) -> float:
-        if pitch_xy is None or dt <= 0:
-            return 0.0
-        if track_id not in self.prev_pitch_pos:
-            self.prev_pitch_pos[track_id] = pitch_xy
-            self.prev_speed[track_id] = 0.0
-            return 0.0
-        px, py = self.prev_pitch_pos[track_id]
-        dist_m = float(np.hypot(pitch_xy[0] - px, pitch_xy[1] - py))
-        raw_kmh = (dist_m / dt) * 3.6
-        if raw_kmh > 37.5:
-            raw_kmh = self.prev_speed[track_id]
-        smooth = 0.3 * raw_kmh + 0.7 * self.prev_speed[track_id]
-        self.prev_pitch_pos[track_id] = pitch_xy
-        self.prev_speed[track_id] = smooth
-        return round(smooth, 1)
+        return _compute_smoothed_speed_kmh(
+            track_id,
+            pitch_xy,
+            dt,
+            self.prev_pitch_pos,
+            self.speed_history,
+        )
 
     def process_video(
         self,
@@ -671,7 +900,8 @@ class TacticalAnalyzer:
                 self.tracker.reset()
                 self.homography.reset()
                 self.prev_pitch_pos.clear()
-                self.prev_speed.clear()
+                self.speed_history.clear()
+                self.clusterer.reset_votes()
 
             if (
                 not anchored
@@ -688,9 +918,27 @@ class TacticalAnalyzer:
 
             person_mask = (detections.class_id == 1) & (detections.confidence >= 0.30)
             ball_mask = (detections.class_id == 37) & (detections.confidence >= 0.15)
+            cache_mask = person_mask | ball_mask
+            self.detection_cache.append(
+                {
+                    "frame_idx": frame_idx,
+                    "detections": [
+                        {
+                            "class_id": int(detections.class_id[index]),
+                            "confidence": round(float(detections.confidence[index]), 4),
+                            "bbox": [round(float(value), 2) for value in detections.xyxy[index]],
+                        }
+                        for index in np.flatnonzero(cache_mask)
+                    ],
+                }
+            )
 
             t1 = time.perf_counter()
-            tracked = self.tracker.update(detections[person_mask])
+            person_detections = _prepare_person_detections(
+                detections[person_mask],
+                self.homography,
+            )
+            tracked = self.tracker.update(person_detections)
             t_trk = (time.perf_counter() - t1) * 1000
 
             if not fitted and len(tracked) >= 6:
@@ -725,7 +973,10 @@ class TacticalAnalyzer:
                 x1, y1, x2, y2 = map(int, xyxy)
                 foot_xy = ((x1 + x2) // 2, y2)
                 pitch_xy = self.homography.to_pitch(foot_xy)
-                team = self.clusterer.predict(frame, xyxy, pitch_xy)
+                team = self.clusterer.smooth_team(
+                    int(tid),
+                    self.clusterer.predict(frame, xyxy, pitch_xy),
+                )
                 speed = self._compute_speed_kmh(int(tid), pitch_xy, dt)
 
                 has_ball = False
@@ -775,8 +1026,13 @@ class TacticalAnalyzer:
 
         cap.release()
 
-        final_records = _interpolate_skipped_frames(records, fps) if self.stride > 1 else records
-        _clean_ball_trajectory(final_records, fps)
+        final_records = _interpolate_skipped_frames(records, fps)
+        _clean_ball_trajectory(
+            final_records,
+            fps,
+            self.pitch_length_m,
+            self.pitch_width_m,
+        )
 
         return MatchAnalysis(
             job_id=job_id,
@@ -788,4 +1044,6 @@ class TacticalAnalyzer:
             stride=self.stride,
             total_frames=len(final_records),
             frames=final_records,
+            pitch_length_m=self.pitch_length_m,
+            pitch_width_m=self.pitch_width_m,
         )

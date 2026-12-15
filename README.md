@@ -8,7 +8,7 @@ Designed to run on **any computer** (CPU, Apple Silicon MPS, or NVIDIA CUDA) usi
 - **Hardware-Agnostic Inference:** Auto-detects `CUDA`, `MPS`, or `CPU` (with dynamic frame striding and linear interpolation for smooth 60 FPS playback).
 - **Scene Cut Detection:** Automatically resets tracker IDs across TV camera cuts and replays so player identities never bleed across scenes.
 - **CIELAB Team Clustering:** Automatically separates Home, Away, Goalkeepers, and Referees using perceptual color space clustering + spatial pitch heuristics.
-- **Interactive 4-Point Pitch Calibration:** Click 4 known landmarks on the video frame to project player coordinates onto a `105m x 68m` 2D tactical radar.
+- **Automatic Pitch Calibration:** Click visible pitch markings in the video only; their geometry is matched to a fixed set of 35 pitch landmarks. Four pairs produce a provisional homography; a fifth pair is required to confirm RANSAC reliability, and radar points can be adjusted directly.
 - **Tactical Overlays:** Live 2D radar, velocity vectors (Kalman-smoothed `km/h`), ball trajectory trail, and uncertainty rings for occluded tracks.
 
 ## Quickstart
