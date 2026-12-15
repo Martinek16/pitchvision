@@ -25,6 +25,7 @@ class FrameRecord(BaseModel):
     frame_idx: int
     timestamp_sec: float
     is_scene_cut: bool = False
+    homography_confidence: float = 0.0
     ball: Optional[BallFrameState] = None
     players: List[PlayerFrameState] = Field(default_factory=list)
     latency_ms: Dict[str, float] = Field(default_factory=dict)

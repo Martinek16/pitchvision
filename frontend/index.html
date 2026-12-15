@@ -189,6 +189,46 @@
       opacity: 1;
     }
 
+    select.nav-select {
+      height: 30px;
+      padding: 0 26px 0 10px;
+      border-radius: 6px;
+      border: 1px solid var(--hairline);
+      background-color: var(--surface);
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 16 16' fill='none' stroke='%239c9ca6' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='4 6 8 10 12 6'/%3E%3C/svg%3E");
+      background-repeat: no-repeat;
+      background-position: right 8px center;
+      color: var(--text-secondary);
+      font-family: var(--font-sans);
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      appearance: none;
+      -webkit-appearance: none;
+      transition: background-color 120ms var(--ease), border-color 120ms var(--ease), color 120ms var(--ease);
+    }
+
+    select.nav-select:hover:not(:disabled) {
+      background-color: var(--surface-2);
+      border-color: var(--hairline-strong);
+      color: var(--text-primary);
+    }
+
+    select.nav-select:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    select.nav-select:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    select.nav-select option {
+      background: var(--surface);
+      color: var(--text-primary);
+    }
+
     .nav-icon {
       width: 14px;
       height: 14px;
@@ -541,6 +581,47 @@
       cursor: pointer;
     }
 
+    /* Visual analysis progress bar under video */
+    .analysis-progress {
+      margin-top: 10px;
+      display: none;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .analysis-progress.visible {
+      display: flex;
+    }
+
+    .analysis-progress-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+
+    .analysis-progress-eta {
+      color: var(--text-muted);
+    }
+
+    .analysis-progress-track {
+      width: 100%;
+      height: 4px;
+      border-radius: 99px;
+      background: var(--surface-2);
+      overflow: hidden;
+    }
+
+    .analysis-progress-fill {
+      height: 100%;
+      width: 0%;
+      border-radius: 99px;
+      background: var(--accent);
+      transition: width 240ms var(--ease);
+    }
+
     /* Right tactical panel — larger pitch, tighter spacing */
     aside.panel {
       border-left: 1px solid var(--hairline);
@@ -587,7 +668,68 @@
       border-radius: 10px;
       display: block;
       background: #17251c;
+      border: 1px solid transparent;
+      transition: border-color 120ms var(--ease);
     }
+
+    canvas#radarCanvas.low-confidence {
+      border: 1px dashed rgba(232, 120, 109, 0.55);
+    }
+
+    /* Tactical overlay toggles above 2D radar */
+    .radar-toggles {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .toggle-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 24px;
+      padding: 0 8px;
+      border-radius: 6px;
+      border: 1px solid var(--hairline);
+      background: var(--surface);
+      color: var(--text-secondary);
+      font-size: 11.5px;
+      font-weight: 500;
+      cursor: pointer;
+      user-select: none;
+      transition: background-color 120ms var(--ease), border-color 120ms var(--ease), color 120ms var(--ease);
+    }
+
+    .toggle-chip:hover {
+      background: var(--surface-2);
+      color: var(--text-primary);
+    }
+
+    .toggle-chip input[type="checkbox"] {
+      accent-color: var(--accent);
+      width: 12px;
+      height: 12px;
+      margin: 0;
+      cursor: pointer;
+    }
+
+    .toggle-chip:has(input:checked) {
+      border-color: var(--hairline-strong);
+      color: var(--text-primary);
+    }
+
+    .pitch-control-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+
+    .conf-high { color: var(--status-done); }
+    .conf-mid { color: var(--team-gk); }
+    .conf-low { color: var(--status-err); }
 
     /* Legend */
     .legend {
@@ -768,8 +910,22 @@
         <svg class="nav-check" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <polyline points="3.5 8.5 6.5 11.5 12.5 5" />
         </svg>
-        <span>Calibrate</span>
+        <span id="calibBtnLabel">Re-anchor Pitch</span>
         <span class="nav-meta" id="calibProgress" style="display:none;">0/4</span>
+      </button>
+
+      <select id="qualitySelect" class="nav-select" aria-label="Analysis quality mode">
+        <option value="fast" selected>Fast (Laptop CPU - 560px)</option>
+        <option value="accurate">Accurate (768px)</option>
+      </select>
+
+      <button type="button" id="exportBtn" class="nav-btn" disabled>
+        <svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M8 2.5V10" />
+          <polyline points="5 7 8 10 11 7" />
+          <path d="M3 11.5v1a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1v-1" />
+        </svg>
+        <span>Export JSON</span>
       </button>
 
       <button type="button" id="analyzeBtn" class="nav-btn primary" disabled>
@@ -862,6 +1018,16 @@
           </div>
         </div>
       </div>
+
+      <div class="analysis-progress" id="analysisProgress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+        <div class="analysis-progress-head">
+          <span class="mono" id="progressLabel">Analyzing · 0%</span>
+          <span class="analysis-progress-eta mono" id="progressEta">ETA: —</span>
+        </div>
+        <div class="analysis-progress-track">
+          <div class="analysis-progress-fill" id="progressFill"></div>
+        </div>
+      </div>
     </section>
 
     <aside class="panel" aria-label="Tactical telemetry">
@@ -870,7 +1036,16 @@
           <h2 class="section-title">Tactical view</h2>
           <span class="section-meta mono">105 × 68 m</span>
         </div>
+        <div class="radar-toggles" role="group" aria-label="Tactical overlays">
+          <label class="toggle-chip"><input type="checkbox" id="toggleVoronoi" checked /><span>Voronoi Space Control</span></label>
+          <label class="toggle-chip"><input type="checkbox" id="toggleDefLines" checked /><span>Defensive Lines</span></label>
+          <label class="toggle-chip"><input type="checkbox" id="toggleBallTrail" checked /><span>Ball Trail (1.5s)</span></label>
+          <label class="toggle-chip"><input type="checkbox" id="toggleLabels" checked /><span>Player IDs &amp; Speed</span></label>
+        </div>
         <canvas id="radarCanvas"></canvas>
+        <div class="pitch-control-row">
+          <span class="mono" id="pitchControlText">Pitch Control: —</span>
+        </div>
         <div class="legend">
           <span class="legend-item"><span class="dot home"></span>Home</span>
           <span class="legend-item"><span class="dot away"></span>Away</span>
@@ -892,6 +1067,10 @@
           <div class="stat-row">
             <dt>Top speed</dt>
             <dd class="mono" id="statSpeed">—</dd>
+          </div>
+          <div class="stat-row">
+            <dt>Homography Confidence</dt>
+            <dd class="mono" id="statHomography">—</dd>
           </div>
           <div class="stat-row">
             <dt>Timestamp</dt>
@@ -923,8 +1102,15 @@
     const brandGroup = document.getElementById("brandGroup");
     const clipName = document.getElementById("clipName");
     const calibBtn = document.getElementById("calibBtn");
+    const calibBtnLabel = document.getElementById("calibBtnLabel");
     const calibProgress = document.getElementById("calibProgress");
+    const qualitySelect = document.getElementById("qualitySelect");
+    const exportBtn = document.getElementById("exportBtn");
     const analyzeBtn = document.getElementById("analyzeBtn");
+    const analysisProgress = document.getElementById("analysisProgress");
+    const progressLabel = document.getElementById("progressLabel");
+    const progressEta = document.getElementById("progressEta");
+    const progressFill = document.getElementById("progressFill");
     const player = document.getElementById("player");
     const videoWrap = document.getElementById("videoWrap");
     const dropzone = document.getElementById("dropzone");
@@ -963,12 +1149,20 @@
     const statPlayers = document.getElementById("statPlayers");
     const statPossession = document.getElementById("statPossession");
     const statSpeed = document.getElementById("statSpeed");
+    const statHomography = document.getElementById("statHomography");
     const statTime = document.getElementById("statTime");
+
+    const toggleVoronoi = document.getElementById("toggleVoronoi");
+    const toggleDefLines = document.getElementById("toggleDefLines");
+    const toggleBallTrail = document.getElementById("toggleBallTrail");
+    const toggleLabels = document.getElementById("toggleLabels");
+    const pitchControlText = document.getElementById("pitchControlText");
 
     let currentJob = null;
     let trackingData = null;
     let calibrating = false;
     let clickedPoints = [];
+    let anchorTimeSec = 0;
     let loopRunning = false;
     let progressTimer = null;
 
@@ -992,11 +1186,15 @@
       UNKNOWN: "#d8c46a",
     };
 
-    // Offscreen pitch cache
-    let pitchCache = document.createElement("canvas");
+    // Offscreen pitch caches (turf under Voronoi, white pitch lines above Voronoi)
+    let turfCache = document.createElement("canvas");
+    let linesCache = document.createElement("canvas");
     let radarCssW = 0;
     let radarCssH = 0;
     let radarDpr = window.devicePixelRatio || 1;
+
+    const VORONOI_COLS = 52;
+    const VORONOI_ROWS = 34;
 
     function setStatus(message, state = "idle") {
       statusText.textContent = message;
@@ -1181,26 +1379,32 @@
         radarCanvas.height = pixelH;
       }
 
-      pitchCache.width = pixelW;
-      pitchCache.height = pixelH;
-
-      const ctx = pitchCache.getContext("2d");
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      turfCache.width = pixelW;
+      turfCache.height = pixelH;
+      linesCache.width = pixelW;
+      linesCache.height = pixelH;
 
       const scale = cssW / WORLD_W;
       const mx = (x) => (PITCH_MARGIN + x) * scale;
       const my = (y) => (PITCH_MARGIN + y) * scale;
 
-      ctx.fillStyle = "#17251c";
-      ctx.fillRect(0, 0, cssW, cssH);
+      // Layer 1: Turf + mowing stripes
+      const tCtx = turfCache.getContext("2d");
+      tCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      tCtx.fillStyle = "#17251c";
+      tCtx.fillRect(0, 0, cssW, cssH);
 
-      // 10 subtle vertical mowing stripes
       const stripeCount = 10;
       const stripeW = PITCH_W / stripeCount;
       for (let i = 0; i < stripeCount; i++) {
-        ctx.fillStyle = i % 2 === 0 ? "#17251c" : "#1a2a20";
-        ctx.fillRect(mx(i * stripeW), my(0), stripeW * scale, PITCH_H * scale);
+        tCtx.fillStyle = i % 2 === 0 ? "#17251c" : "#1a2a20";
+        tCtx.fillRect(mx(i * stripeW), my(0), stripeW * scale, PITCH_H * scale);
       }
+
+      // Layer 2: Goals + white FIFA markings (drawn above Voronoi)
+      const ctx = linesCache.getContext("2d");
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, cssW, cssH);
 
       // Goals (2m deep x 7.32m wide)
       ctx.strokeStyle = "rgba(255, 255, 255, 0.35)";
@@ -1273,22 +1477,171 @@
       ctx.stroke();
     }
 
-    function drawPitchFrame(frame) {
+    function drawVoronoiAndControl(ctx, frame, scale) {
+      const outfield = frame.players.filter(
+        (p) => (p.team === "HOME" || p.team === "AWAY") && p.pitch_xy
+      );
+      if (!outfield.length) {
+        pitchControlText.textContent = "Pitch Control: —";
+        return;
+      }
+
+      const cellW_m = PITCH_W / VORONOI_COLS;
+      const cellH_m = PITCH_H / VORONOI_ROWS;
+      const cellW_px = cellW_m * scale;
+      const cellH_px = cellH_m * scale;
+      const offsetX = PITCH_MARGIN * scale;
+      const offsetY = PITCH_MARGIN * scale;
+
+      let homeCells = 0;
+      let awayCells = 0;
+
+      for (let r = 0; r < VORONOI_ROWS; r++) {
+        const cy = (r + 0.5) * cellH_m;
+        const py = offsetY + r * cellH_px;
+        for (let c = 0; c < VORONOI_COLS; c++) {
+          const cx = (c + 0.5) * cellW_m;
+          let bestDistSq = Infinity;
+          let bestTeam = null;
+
+          for (let k = 0; k < outfield.length; k++) {
+            const p = outfield[k];
+            const dx = cx - p.pitch_xy[0];
+            const dy = cy - p.pitch_xy[1];
+            const dSq = dx * dx + dy * dy;
+            if (dSq < bestDistSq) {
+              bestDistSq = dSq;
+              bestTeam = p.team;
+            }
+          }
+
+          if (bestTeam === "HOME") {
+            homeCells++;
+            ctx.fillStyle = "rgba(56, 189, 248, 0.22)";
+          } else {
+            awayCells++;
+            ctx.fillStyle = "rgba(248, 113, 113, 0.22)";
+          }
+          ctx.fillRect(offsetX + c * cellW_px, py, cellW_px + 0.4, cellH_px + 0.4);
+        }
+      }
+
+      const total = homeCells + awayCells;
+      if (total > 0) {
+        const homePct = Math.round((homeCells / total) * 100);
+        const awayPct = 100 - homePct;
+        pitchControlText.innerHTML =
+          `Pitch Control: <span class="stat-home">Home ${homePct}%</span><span class="stat-sep">|</span><span class="stat-away">Away ${awayPct}%</span>`;
+      }
+    }
+
+    function drawDefensiveLines(ctx, frame, toX, toY) {
+      const home = frame.players.filter((p) => p.team === "HOME" && p.pitch_xy);
+      const away = frame.players.filter((p) => p.team === "AWAY" && p.pitch_xy);
+
+      const avgHomeX = home.length
+        ? home.reduce((s, p) => s + p.pitch_xy[0], 0) / home.length
+        : 0;
+      const avgAwayX = away.length
+        ? away.reduce((s, p) => s + p.pitch_xy[0], 0) / away.length
+        : PITCH_W;
+
+      // Determine defending side by mean team X position
+      const homeDefendsLeft = avgHomeX <= avgAwayX;
+
+      const drawLineForTeam = (players, defendsLeft, color) => {
+        if (players.length < 2) return;
+        const back4 = [...players]
+          .sort((a, b) =>
+            defendsLeft
+              ? a.pitch_xy[0] - b.pitch_xy[0]
+              : b.pitch_xy[0] - a.pitch_xy[0]
+          )
+          .slice(0, 4)
+          .sort((a, b) => a.pitch_xy[1] - b.pitch_xy[1]);
+
+        ctx.save();
+        ctx.beginPath();
+        back4.forEach((p, idx) => {
+          const x = toX(p.pitch_xy[0]);
+          const y = toY(p.pitch_xy[1]);
+          if (idx === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        });
+        ctx.strokeStyle = color;
+        ctx.globalAlpha = 0.85;
+        ctx.lineWidth = 2;
+        ctx.setLineDash([5, 4]);
+        ctx.stroke();
+        ctx.restore();
+      };
+
+      drawLineForTeam(home, homeDefendsLeft, TEAM_COLORS.HOME);
+      drawLineForTeam(away, !homeDefendsLeft, TEAM_COLORS.AWAY);
+    }
+
+    function drawPitchFrame(frame, trailFrames = []) {
       if (!radarCssW) rebuildPitchCache();
       if (!radarCssW) return;
 
       radarCtx.setTransform(1, 0, 0, 1, 0, 0);
       radarCtx.clearRect(0, 0, radarCanvas.width, radarCanvas.height);
-      radarCtx.drawImage(pitchCache, 0, 0);
+
+      // 1. Turf base
+      radarCtx.drawImage(turfCache, 0, 0);
+
+      const scale = radarCssW / WORLD_W;
+
+      // 2. Voronoi Pitch Control under white pitch lines
+      if (frame && !frame.is_scene_cut && toggleVoronoi.checked) {
+        radarCtx.setTransform(radarDpr, 0, 0, radarDpr, 0, 0);
+        drawVoronoiAndControl(radarCtx, frame, scale);
+      } else {
+        pitchControlText.textContent = "Pitch Control: —";
+      }
+
+      // 3. White FIFA lines & goals above Voronoi
+      radarCtx.setTransform(1, 0, 0, 1, 0, 0);
+      radarCtx.drawImage(linesCache, 0, 0);
 
       if (!frame || frame.is_scene_cut) return;
 
       radarCtx.setTransform(radarDpr, 0, 0, radarDpr, 0, 0);
-      const scale = radarCssW / WORLD_W;
       const toX = (px) => (PITCH_MARGIN + clamp(px, -PITCH_MARGIN, PITCH_W + PITCH_MARGIN)) * scale;
       const toY = (py) => (PITCH_MARGIN + clamp(py, -PITCH_MARGIN, PITCH_H + PITCH_MARGIN)) * scale;
 
+      // 4. Defensive lines
+      if (toggleDefLines.checked) {
+        drawDefensiveLines(radarCtx, frame, toX, toY);
+      }
+
+      // 5. 1.5s Ball trail on radar
+      if (toggleBallTrail.checked && trailFrames.length > 1) {
+        const radarPts = [];
+        for (const tf of trailFrames) {
+          if (tf.ball && tf.ball.pitch_xy) {
+            radarPts.push([toX(tf.ball.pitch_xy[0]), toY(tf.ball.pitch_xy[1])]);
+          }
+        }
+        if (radarPts.length > 1) {
+          radarCtx.save();
+          radarCtx.lineCap = "round";
+          for (let i = 1; i < radarPts.length; i++) {
+            const t = i / (radarPts.length - 1);
+            radarCtx.beginPath();
+            radarCtx.moveTo(radarPts[i - 1][0], radarPts[i - 1][1]);
+            radarCtx.lineTo(radarPts[i][0], radarPts[i][1]);
+            radarCtx.strokeStyle = `rgba(245, 245, 245, ${(0.08 + t * 0.78).toFixed(3)})`;
+            radarCtx.lineWidth = 1.0 + t * 1.6;
+            radarCtx.stroke();
+          }
+          radarCtx.restore();
+        }
+      }
+
+      // 6. Players & Ball
       const playerR = Math.max(1.2 * scale, 5);
+      const showLabels = toggleLabels.checked;
 
       for (const p of frame.players) {
         if (!p.pitch_xy) continue;
@@ -1309,7 +1662,7 @@
         radarCtx.strokeStyle = "#0c0d0f";
         radarCtx.stroke();
 
-        if (playerR >= 7) {
+        if (showLabels && playerR >= 7) {
           radarCtx.fillStyle = "#0c0d0f";
           radarCtx.font = '500 9px "JetBrains Mono", monospace';
           radarCtx.textAlign = "center";
@@ -1376,7 +1729,11 @@
         currentJob = await res.json();
         trackingData = null;
         clickedPoints = [];
+        anchorTimeSec = 0;
+        stopProgressPolling();
+        setProgressBar(false);
         exitCalibration(false);
+        radarCanvas.classList.remove("low-confidence");
 
         video.src = currentJob.video_url;
         if (currentJob.width && currentJob.height) {
@@ -1394,6 +1751,7 @@
         calibProgress.style.display = "none";
         analyzeBtn.disabled = false;
         calibBtn.disabled = false;
+        exportBtn.disabled = true;
 
         rateIdx = 0;
         video.playbackRate = 1;
@@ -1491,12 +1849,13 @@
       video.pause();
       calibrating = true;
       clickedPoints = [];
+      anchorTimeSec = Number.isFinite(video.currentTime) ? video.currentTime : 0;
       calibBtn.classList.remove("done");
       calibBtn.classList.add("active");
       calibBanner.classList.add("visible");
       arCanvas.classList.add("calibrating");
       updateCalibUI();
-      setStatus("Select 4 pitch corners on the video frame", "working");
+      setStatus(`Re-anchoring pitch at ${formatTime(anchorTimeSec)} · click 4 corners`, "working");
       ensureRenderLoop();
     });
 
@@ -1504,6 +1863,38 @@
       exitCalibration(false);
       setStatus("Clip ready · calibrate corners or run analysis", "idle");
     });
+
+    async function applyReanchorNow() {
+      if (!currentJob || !trackingData || clickedPoints.length !== 4) return;
+      calibBtn.disabled = true;
+      analyzeBtn.disabled = true;
+      setStatus(`Re-anchoring homography from ${formatTime(anchorTimeSec)}`, "working");
+
+      try {
+        const fd = new FormData();
+        fd.append("calibration_json", JSON.stringify({
+          image_points: clickedPoints,
+          pitch_points: DEFAULT_PITCH_PTS,
+          anchor_time_sec: anchorTimeSec,
+        }));
+        const res = await fetch(`/api/reanchor/${currentJob.job_id}`, { method: "POST", body: fd });
+        if (!res.ok) {
+          let detail = res.statusText;
+          try {
+            const err = await res.json();
+            if (err && err.detail) detail = err.detail;
+          } catch (_) {}
+          throw new Error(detail || `HTTP ${res.status}`);
+        }
+        trackingData = await res.json();
+        setStatus(`Pitch re-anchored at ${formatTime(anchorTimeSec)}`, "done");
+      } catch (err) {
+        setStatus(`Re-anchor failed · ${err.message}`, "error");
+      } finally {
+        calibBtn.disabled = false;
+        analyzeBtn.disabled = false;
+      }
+    }
 
     arCanvas.addEventListener("click", (e) => {
       if (!calibrating || !currentJob) return;
@@ -1518,13 +1909,17 @@
       updateCalibUI();
       if (clickedPoints.length === 4) {
         exitCalibration(true);
-        setStatus("4 pitch corners calibrated · ready to run analysis", "done");
+        if (trackingData) {
+          applyReanchorNow();
+        } else {
+          setStatus(`Pitch anchored at ${formatTime(anchorTimeSec)} · ready to run analysis`, "done");
+        }
       } else {
-        setStatus(`Calibration point ${clickedPoints.length} of 4 placed`, "working");
+        setStatus(`Corner ${clickedPoints.length} of 4 placed`, "working");
       }
     });
 
-    /* ---------- Analysis with live % progress polling ---------- */
+    /* ---------- Analysis with async background job + /api/status polling ---------- */
 
     function stopProgressPolling() {
       if (progressTimer !== null) {
@@ -1533,25 +1928,82 @@
       }
     }
 
-    function startProgressPolling(jobId) {
+    function setProgressBar(visible, pct = 0, label = "", etaText = "ETA: —") {
+      if (!visible) {
+        analysisProgress.classList.remove("visible");
+        progressFill.style.width = "0%";
+        analysisProgress.setAttribute("aria-valuenow", "0");
+        return;
+      }
+      analysisProgress.classList.add("visible");
+      const clamped = clamp(Math.round(pct), 0, 100);
+      progressFill.style.width = `${clamped}%`;
+      analysisProgress.setAttribute("aria-valuenow", String(clamped));
+      progressLabel.textContent = label;
+      progressEta.textContent = etaText;
+    }
+
+    function formatEta(etaSec) {
+      if (etaSec === null || etaSec === undefined || !Number.isFinite(etaSec)) return "ETA: —";
+      const s = Math.max(0, Math.round(etaSec));
+      if (s >= 60) {
+        const m = Math.floor(s / 60);
+        const rem = s % 60;
+        return `ETA: ${m}m ${rem}s`;
+      }
+      return `ETA: ${s}s`;
+    }
+
+    function startStatusPolling(jobId) {
       stopProgressPolling();
       progressTimer = setInterval(async () => {
         try {
-          const res = await fetch(`/api/progress/${jobId}`);
+          const res = await fetch(`/api/status/${jobId}`);
           if (!res.ok) return;
-          const p = await res.json();
-          if (p.status === "loading") {
-            setStatus("Analyzing · loading model", "working");
-          } else if (p.status === "running") {
-            if (p.total_frames > 0) {
-              setStatus(`Analyzing · ${p.percent}% (${p.processed_frames} / ${p.total_frames} frames)`, "working");
-            } else {
-              setStatus(`Analyzing · ${p.processed_frames} frames`, "working");
-            }
+          const data = await res.json();
+
+          if (data.status === "running") {
+            const pct = data.progress_pct ?? 0;
+            const etaText = formatEta(data.eta_sec);
+            const label = data.total_frames > 0
+              ? `Analyzing · ${pct}% (${data.processed_frames} / ${data.total_frames} frames)`
+              : `Analyzing · ${pct}% (loading model)`;
+            setProgressBar(true, pct, label, etaText);
+            setStatus(`${label} · ${etaText}`, "working");
+          } else if (data.status === "done") {
+            stopProgressPolling();
+            trackingData = data.result;
+            setProgressBar(false);
+            deviceBadge.textContent = String(trackingData.device || "—").toUpperCase();
+            strideBadge.textContent = String(trackingData.stride ?? "—");
+            framesBadge.textContent = String(trackingData.total_frames ?? "—");
+            setStatus(`Analysis complete · 100% (${trackingData.total_frames} frames)`, "done");
+            analyzeBtn.disabled = false;
+            calibBtn.disabled = false;
+            qualitySelect.disabled = false;
+            exportBtn.disabled = false;
+            ensureRenderLoop();
+          } else if (data.status === "error") {
+            stopProgressPolling();
+            setProgressBar(false);
+            setStatus(`Analysis failed · ${data.error || "Unknown error"}`, "error");
+            analyzeBtn.disabled = false;
+            calibBtn.disabled = false;
+            qualitySelect.disabled = false;
           }
         } catch (_) {}
       }, 500);
     }
+
+    exportBtn.addEventListener("click", () => {
+      if (!currentJob || !trackingData) return;
+      const a = document.createElement("a");
+      a.href = `/api/export/${currentJob.job_id}`;
+      a.download = `pitchvision_${currentJob.job_id}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    });
 
     analyzeBtn.addEventListener("click", async () => {
       if (!currentJob) return;
@@ -1559,15 +2011,18 @@
 
       analyzeBtn.disabled = true;
       calibBtn.disabled = true;
+      qualitySelect.disabled = true;
+      setProgressBar(true, 0, "Analyzing · 0% (loading model)", "ETA: —");
       setStatus("Analyzing · 0% (loading model)", "working");
-      startProgressPolling(currentJob.job_id);
 
       try {
         const fd = new FormData();
+        fd.append("quality_mode", qualitySelect.value);
         if (clickedPoints.length === 4) {
           fd.append("calibration_json", JSON.stringify({
             image_points: clickedPoints,
             pitch_points: DEFAULT_PITCH_PTS,
+            anchor_time_sec: anchorTimeSec,
           }));
         }
         const res = await fetch(`/api/analyze/${currentJob.job_id}`, { method: "POST", body: fd });
@@ -1580,25 +2035,24 @@
           throw new Error(detail || `HTTP ${res.status}`);
         }
 
-        trackingData = await res.json();
-        deviceBadge.textContent = String(trackingData.device || "—").toUpperCase();
-        strideBadge.textContent = String(trackingData.stride ?? "—");
-        framesBadge.textContent = String(trackingData.total_frames ?? "—");
-        setStatus(`Analysis complete · 100% (${trackingData.total_frames} frames)`, "done");
-        ensureRenderLoop();
+        const started = await res.json();
+        if (started.status === "running") {
+          startStatusPolling(currentJob.job_id);
+        }
       } catch (err) {
-        setStatus(`Analysis failed · ${err.message}`, "error");
-      } finally {
         stopProgressPolling();
+        setProgressBar(false);
+        setStatus(`Analysis failed · ${err.message}`, "error");
         analyzeBtn.disabled = false;
         calibBtn.disabled = false;
+        qualitySelect.disabled = false;
       }
     });
 
-    /* ---------- Frame lookup (binary search) ---------- */
+    /* ---------- Frame lookup (binary search) & 1.5s ball trail ---------- */
 
-    function getNearestFrame(timeSec) {
-      if (!trackingData || !trackingData.frames || !trackingData.frames.length) return null;
+    function getNearestFrameIndex(timeSec) {
+      if (!trackingData || !trackingData.frames || !trackingData.frames.length) return -1;
       const frames = trackingData.frames;
       let lo = 0;
       let hi = frames.length - 1;
@@ -1615,9 +2069,29 @@
       if (lo > 0) {
         const prevDiff = Math.abs(frames[lo - 1].timestamp_sec - timeSec);
         const currDiff = Math.abs(frames[lo].timestamp_sec - timeSec);
-        if (prevDiff < currDiff) return frames[lo - 1];
+        if (prevDiff < currDiff) return lo - 1;
       }
-      return frames[lo];
+      return lo;
+    }
+
+    function getNearestFrame(timeSec) {
+      const idx = getNearestFrameIndex(timeSec);
+      return idx >= 0 ? trackingData.frames[idx] : null;
+    }
+
+    function getBallTrailFrames(currentIdx, windowSec = 1.5) {
+      if (!trackingData || !trackingData.frames || currentIdx < 0) return [];
+      const frames = trackingData.frames;
+      const curTime = frames[currentIdx].timestamp_sec;
+      const out = [];
+      for (let i = currentIdx; i >= 0; i--) {
+        const f = frames[i];
+        if (curTime - f.timestamp_sec > windowSec) break;
+        if (f.is_scene_cut) break;
+        if (f.ball) out.push(f);
+      }
+      out.reverse();
+      return out;
     }
 
     /* ---------- Live stats ---------- */
@@ -1626,7 +2100,10 @@
       statPlayers.textContent = "—";
       statPossession.textContent = "—";
       statSpeed.textContent = "—";
+      statHomography.textContent = "—";
+      statHomography.className = "mono";
       statTime.textContent = "00:00.0";
+      radarCanvas.classList.remove("low-confidence");
     }
 
     function updateLiveStats(frame, currentTime) {
@@ -1635,7 +2112,26 @@
         statPlayers.textContent = "—";
         statPossession.textContent = "—";
         statSpeed.textContent = "—";
+        statHomography.textContent = frame && frame.is_scene_cut ? "0% · Cut" : "—";
+        statHomography.className = frame && frame.is_scene_cut ? "mono conf-low" : "mono";
+        radarCanvas.classList.toggle("low-confidence", Boolean(frame && frame.is_scene_cut));
         return;
+      }
+
+      const conf = Number(frame.homography_confidence ?? 0);
+      const confPct = Math.round(clamp(conf, 0, 1) * 100);
+      if (conf >= 0.7) {
+        statHomography.textContent = `${confPct}%`;
+        statHomography.className = "mono conf-high";
+        radarCanvas.classList.remove("low-confidence");
+      } else if (conf >= 0.45) {
+        statHomography.textContent = `${confPct}%`;
+        statHomography.className = "mono conf-mid";
+        radarCanvas.classList.remove("low-confidence");
+      } else {
+        statHomography.textContent = confPct > 0 ? `${confPct}% · Lost` : "0% · Uncalibrated";
+        statHomography.className = "mono conf-low";
+        radarCanvas.classList.add("low-confidence");
       }
 
       let homeCount = 0;
@@ -1724,7 +2220,7 @@
       });
     }
 
-    function drawArOverlay(frame) {
+    function drawArOverlay(frame, trailFrames = []) {
       const cssW = video.clientWidth;
       const cssH = video.clientHeight;
       if (!cssW || !cssH || !currentJob) return;
@@ -1750,6 +2246,32 @@
 
       if (!frame || frame.is_scene_cut) return;
 
+      // 1.5s Ball trail on AR canvas
+      if (toggleBallTrail.checked && trailFrames.length > 1) {
+        const arPts = [];
+        for (const tf of trailFrames) {
+          if (tf.ball && tf.ball.center_xy) {
+            arPts.push([tf.ball.center_xy[0] * sx, tf.ball.center_xy[1] * sy]);
+          }
+        }
+        if (arPts.length > 1) {
+          arCtx.save();
+          arCtx.lineCap = "round";
+          for (let i = 1; i < arPts.length; i++) {
+            const t = i / (arPts.length - 1);
+            arCtx.beginPath();
+            arCtx.moveTo(arPts[i - 1][0], arPts[i - 1][1]);
+            arCtx.lineTo(arPts[i][0], arPts[i][1]);
+            arCtx.strokeStyle = `rgba(245, 245, 245, ${(0.08 + t * 0.78).toFixed(3)})`;
+            arCtx.lineWidth = 1.2 + t * 2.2;
+            arCtx.stroke();
+          }
+          arCtx.restore();
+        }
+      }
+
+      const showLabels = toggleLabels.checked;
+
       for (const p of frame.players) {
         const fx = p.foot_xy[0] * sx;
         const fy = p.foot_xy[1] * sy;
@@ -1761,14 +2283,20 @@
         }
         const ry = rx * 0.35;
 
+        arCtx.save();
+        if (p.is_predicted) {
+          arCtx.setLineDash([4, 3]);
+          arCtx.globalAlpha = 0.6;
+        }
         arCtx.beginPath();
         arCtx.ellipse(fx, fy, rx, ry, 0, 0, Math.PI * 2);
         arCtx.strokeStyle = p.has_ball ? "#ffffff" : color;
         arCtx.lineWidth = 2;
         arCtx.stroke();
+        arCtx.restore();
 
-        if (p.speed_kmh > 18) {
-          const text = `${p.speed_kmh.toFixed(1)} km/h`;
+        if (showLabels && p.speed_kmh > 18) {
+          const text = `#${p.track_id} · ${p.speed_kmh.toFixed(1)} km/h`;
           arCtx.font = '500 11px "JetBrains Mono", monospace';
           const tw = arCtx.measureText(text).width;
           const padX = 6;
@@ -1812,9 +2340,11 @@
 
     function renderLoop() {
       if (currentJob) {
-        const frame = trackingData ? getNearestFrame(video.currentTime) : null;
-        drawArOverlay(frame);
-        drawPitchFrame(frame);
+        const idx = trackingData ? getNearestFrameIndex(video.currentTime) : -1;
+        const frame = idx >= 0 ? trackingData.frames[idx] : null;
+        const trail = idx >= 0 && toggleBallTrail.checked ? getBallTrailFrames(idx, 1.5) : [];
+        drawArOverlay(frame, trail);
+        drawPitchFrame(frame, trail);
 
         if (trackingData) {
           updateLiveStats(frame, video.currentTime);
