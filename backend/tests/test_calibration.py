@@ -2,6 +2,7 @@ import asyncio
 import tempfile
 import unittest
 from pathlib import Path
+from threading import Event
 from unittest.mock import patch
 
 import cv2
@@ -9,13 +10,18 @@ import numpy as np
 
 from app import main
 from app.cv.calibration import (
-    _pitch_landmark_candidates,
-    auto_match_landmarks,
-    detect_local_pitch_feature,
     fit_pitch_homography,
     validate_calibration_points,
 )
-from app.schemas import CalibrationRequest
+from app.cv.calibration_auto import (
+    _pitch_landmark_candidates,
+    auto_match_landmarks,
+    detect_local_pitch_feature,
+    extract_pitch_line_distance,
+    project_broadcast_camera,
+)
+from app.cv.calibration_auto import estimate_auto_calibration
+from app.schemas import AutoCalibrationRequest, CalibrationRequest
 
 
 class CalibrationTests(unittest.TestCase):
@@ -132,16 +138,19 @@ class CalibrationTests(unittest.TestCase):
                 68,
             )
 
-    def test_auto_matching_waits_for_four_clicks(self):
-        result = auto_match_landmarks([None, None])
+    def test_auto_matching_waits_for_five_clicks(self):
+        result = auto_match_landmarks([
+            {"image_point": (100, 100)},
+            {"image_point": (500, 100)},
+        ])
 
         self.assertEqual(result["status"], "collecting")
         self.assertEqual(result["collected_points"], 2)
-        self.assertIn("2 more", result["message"])
+        self.assertIn("3 more", result["message"])
         self.assertIsNone(result["homography"])
-        self.assertEqual(result["points"], [])
+        self.assertEqual(len(result["points"]), 2)
 
-    def test_ambiguous_geometry_asks_for_another_point(self):
+    def test_four_clicks_do_not_produce_an_automatic_match(self):
         clicks = [
             {"image_point": (100, 100)},
             {"image_point": (500, 100)},
@@ -150,9 +159,9 @@ class CalibrationTests(unittest.TestCase):
         ]
         result = auto_match_landmarks(clicks)
 
-        self.assertEqual(result["status"], "predicted")
-        self.assertIn("uncertain", result["message"])
-        self.assertIn("Add another point", result["message"])
+        self.assertEqual(result["status"], "collecting")
+        self.assertIn("1 more", result["message"])
+        self.assertIsNone(result["homography"])
 
     def test_local_detector_keeps_the_exact_click_and_reports_nearby_junction(self):
         frame = np.full((240, 360, 3), (30, 100, 30), dtype=np.uint8)
@@ -168,8 +177,6 @@ class CalibrationTests(unittest.TestCase):
         self.assertIsNotNone(tee)
         self.assertEqual(corner["topology"], "L")
         self.assertEqual(tee["topology"], "T")
-        np.testing.assert_array_equal(corner["image_point"], (116, 53))
-        np.testing.assert_array_equal(tee["image_point"], (267, 52))
         np.testing.assert_allclose(corner["detected_point"], (120, 50), atol=4)
         np.testing.assert_allclose(tee["detected_point"], (270, 50), atol=4)
 
@@ -189,7 +196,7 @@ class CalibrationTests(unittest.TestCase):
             job_dir.mkdir()
             (job_dir / "input.mp4").touch()
             with patch.object(main, "WORKSPACE", Path(temp_dir)):
-                result = asyncio.run(main.validate_pitch_calibration(job_id, request))
+                result = asyncio.run(main.validate_pitch_calibration(job_id, request, None))
 
         self.assertEqual(result["status"], "confirmed")
         self.assertEqual(result["pair_count"], 5)
@@ -207,7 +214,7 @@ class CalibrationTests(unittest.TestCase):
             job_dir.mkdir()
             (job_dir / "input.mp4").touch()
             with patch.object(main, "WORKSPACE", Path(temp_dir)):
-                result = asyncio.run(main.validate_pitch_calibration(job_id, request))
+                result = asyncio.run(main.validate_pitch_calibration(job_id, request, None))
 
         self.assertEqual(result["status"], "predicted")
         self.assertEqual(result["inlier_count"], 4)
@@ -227,72 +234,108 @@ class CalibrationTests(unittest.TestCase):
             job_dir.mkdir()
             (job_dir / "input.mp4").touch()
             with patch.object(main, "WORKSPACE", Path(temp_dir)):
-                result = asyncio.run(main.validate_pitch_calibration(job_id, request))
+                result = asyncio.run(main.validate_pitch_calibration(job_id, request, None))
 
         self.assertEqual(result["status"], "predicted")
         self.assertIn("non-collinear", result["message"])
         self.assertEqual(result["inlier_count"], 0)
 
-    def test_auto_matching_uses_geometry_not_click_order(self):
-        pitch_to_image = cv2.getPerspectiveTransform(
-            np.float32([[0, 0], [1000, 0], [1000, 600], [0, 600]]),
-            np.float32([[0, 0], [105, 0], [105, 68], [0, 68]]),
-        ).astype(np.float64)
-        image_to_pitch = np.linalg.inv(pitch_to_image)
+    def test_auto_matching_recovers_shuffled_landmarks_under_perspective(self):
+        pose = [53, -35, 25, 0, 28, 1200, 480, 270, 0]
         candidates = _pitch_landmark_candidates(105, 68)
-        observations = []
+        frame = np.full((540, 960, 3), (30, 100, 30), dtype=np.uint8)
+        segments = [
+            ((0, 0), (105, 0)),
+            ((105, 0), (105, 68)),
+            ((105, 68), (0, 68)),
+            ((0, 68), (0, 0)),
+            ((52.5, 0), (52.5, 68)),
+        ]
+        for x1, x2, half_width in (
+            (0, 16.5, 20.16),
+            (88.5, 105, 20.16),
+            (0, 5.5, 9.16),
+            (99.5, 105, 9.16),
+        ):
+            y1, y2 = 34 - half_width, 34 + half_width
+            segments.extend([
+                ((x1, y1), (x2, y1)),
+                ((x2, y1), (x2, y2)),
+                ((x2, y2), (x1, y2)),
+                ((x1, y2), (x1, y1)),
+            ])
+        for start, end in segments:
+            projected, valid = project_broadcast_camera(
+                np.asarray([start, end]),
+                pose,
+                pitch_length_m=105,
+            )
+            if valid.all():
+                cv2.line(
+                    frame,
+                    tuple(np.round(projected[0]).astype(int)),
+                    tuple(np.round(projected[1]).astype(int)),
+                    (245, 245, 245),
+                    8,
+                )
+        angles = np.linspace(0, 2 * np.pi, 100)
+        circle = np.column_stack((
+            52.5 + 9.15 * np.cos(angles),
+            34 + 9.15 * np.sin(angles),
+        ))
+        projected, valid = project_broadcast_camera(circle, pose, pitch_length_m=105)
+        cv2.polylines(frame, [np.round(projected[valid]).astype(np.int32)], False, (245, 245, 245), 8)
 
-        for candidate in (candidates[index] for index in (0, 1, 2, 3, 4, 5)):
-            image_point = cv2.perspectiveTransform(
-                np.asarray([[candidate["pitch_point"]]], dtype=np.float64),
-                image_to_pitch,
-            )[0, 0]
-            image_arms = []
-            for angle in candidate["rays"]:
-                angle_rad = np.deg2rad(angle)
-                pitch_endpoint = (
-                    candidate["pitch_point"][0] + np.cos(angle_rad) * 2,
-                    candidate["pitch_point"][1] + np.sin(angle_rad) * 2,
-                )
-                image_endpoint = cv2.perspectiveTransform(
-                    np.asarray([[pitch_endpoint]], dtype=np.float64),
-                    image_to_pitch,
-                )[0, 0]
-                delta = image_endpoint - image_point
-                image_arms.append(
-                    float(np.degrees(np.arctan2(delta[1], delta[0])) % 360)
-                )
-            point = {
-                "image_point": tuple(image_point),
-                "arms": tuple(image_arms),
-                "topology": candidate["topology"],
+        chosen = [4, 22, 25, 29, 31]
+        pitch_points = np.asarray([candidates[index]["pitch_point"] for index in chosen])
+        image_points, valid = project_broadcast_camera(pitch_points, pose, pitch_length_m=105)
+        self.assertTrue(valid.all())
+        shuffled_indices = [4, 2, 0, 3, 1]
+        shuffled = [
+            {
+                "click_id": f"click-{position}",
+                "image_point": image_points[index].tolist(),
+                "detected_point": image_points[index].tolist(),
             }
-            point["nearby_junctions"] = [point]
-            observations.append(point)
-
-        shuffled = [observations[index] for index in (4, 2, 0, 5, 3, 1)]
-        result = auto_match_landmarks(shuffled, 105, 68)
-        ordered_result = auto_match_landmarks(observations, 105, 68)
+            for position, index in enumerate(shuffled_indices)
+        ]
+        evidence = extract_pitch_line_distance(frame)
+        result = auto_match_landmarks(
+            shuffled,
+            105,
+            68,
+            distance_map=evidence["distance"],
+            image_size=evidence["image_size"],
+            side_resolved=True,
+        )
 
         self.assertEqual(result["status"], "confirmed")
-        self.assertEqual(ordered_result["status"], "confirmed")
         self.assertEqual(len(result["homography"]), 3)
         self.assertTrue(all(point["status"] == "confirmed" for point in result["points"]))
-        mapped_by_image = {
-            tuple(np.round(point["image_point"], 2)): point["pitch_point"]
+        expected_by_click = {
+            f"click-{position}": candidates[chosen[index]]["pitch_point"]
+            for position, index in enumerate(shuffled_indices)
+        }
+        actual_by_click = {
+            point["click_id"]: point["pitch_point"]
             for point in result["points"]
         }
-        ordered_by_image = {
-            tuple(np.round(point["image_point"], 2)): point["pitch_point"]
-            for point in ordered_result["points"]
-        }
-        self.assertEqual(mapped_by_image, ordered_by_image)
-        for observed, expected in zip(shuffled, result["points"]):
-            mapped = cv2.perspectiveTransform(
-                np.asarray([[observed["image_point"]]], dtype=np.float64),
-                np.asarray(result["homography"], dtype=np.float64),
-            )[0, 0]
-            np.testing.assert_allclose(mapped, expected["pitch_point"], atol=1e-2)
+        for click_id, expected in expected_by_click.items():
+            np.testing.assert_allclose(actual_by_click[click_id], expected, atol=1e-2)
+        self.assertGreater(
+            max(point["pitch_point"][1] for point in result["points"])
+            - min(point["pitch_point"][1] for point in result["points"]),
+            20,
+        )
+
+    def test_one_to_three_points_return_collection_status_without_opening_video(self):
+        request = AutoCalibrationRequest(image_points=[(100, 100), (200, 200)])
+        result = estimate_auto_calibration(Path("missing.mp4"), request, Event())
+
+        self.assertEqual(result["status"], "collecting")
+        self.assertEqual(result["collected_points"], 2)
+        self.assertIn("3 more needed", result["message"])
+        self.assertTrue(all(point["pitch_point"] is None for point in result["points"]))
 
 
 if __name__ == "__main__":

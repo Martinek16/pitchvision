@@ -13,7 +13,7 @@ from sklearn.cluster import KMeans
 from rfdetr import RFDETRNano
 
 from app.schemas import MatchAnalysis, FrameRecord, PlayerFrameState, BallFrameState, PitchDimensions
-from app.cv.calibration import fit_pitch_homography
+from app.cv.calibration import fit_pitch_homography, track_pitch_plane_homography
 
 PITCH_LENGTH = 105.0
 PITCH_WIDTH = 68.0
@@ -586,72 +586,13 @@ class PitchHomography:
             self.confidence = 1.0
             return 1.0
 
-        p0 = cv2.goodFeaturesToTrack(
+        H_delta, inlier_ratio = track_pitch_plane_homography(
             self.prev_gray,
-            maxCorners=200,
-            qualityLevel=0.01,
-            minDistance=15,
-            mask=self.prev_mask,
+            curr_gray,
+            self.prev_mask,
+            curr_mask,
         )
-
-        if p0 is None or len(p0) < 15:
-            self.H = None
-            self.prev_gray = curr_gray
-            self.prev_mask = curr_mask
-            self.confidence = 0.0
-            return 0.0
-
-        # Bidirectional Lucas-Kanade optical flow (forward + backward consistency check)
-        p1, st_fwd, _ = cv2.calcOpticalFlowPyrLK(self.prev_gray, curr_gray, p0, None)
-        if p1 is None or st_fwd is None:
-            self.H = None
-            self.prev_gray = curr_gray
-            self.prev_mask = curr_mask
-            self.confidence = 0.0
-            return 0.0
-
-        p0_back, st_bwd, _ = cv2.calcOpticalFlowPyrLK(curr_gray, self.prev_gray, p1, None)
-        if p0_back is None or st_bwd is None:
-            self.H = None
-            self.prev_gray = curr_gray
-            self.prev_mask = curr_mask
-            self.confidence = 0.0
-            return 0.0
-
-        fb_err = np.linalg.norm((p0 - p0_back).reshape(-1, 2), axis=1)
-        valid = (st_fwd.reshape(-1) == 1) & (st_bwd.reshape(-1) == 1) & (fb_err < 1.5)
-
-        pts_prev = p0.reshape(-1, 2)[valid]
-        pts_curr = p1.reshape(-1, 2)[valid]
-
-        # Exclude points that landed inside a masked-out player/ball region in the current frame
-        h_img, w_img = curr_mask.shape[:2]
-        if len(pts_curr) > 0:
-            ix = np.clip(np.round(pts_curr[:, 0]).astype(int), 0, w_img - 1)
-            iy = np.clip(np.round(pts_curr[:, 1]).astype(int), 0, h_img - 1)
-            on_grass = curr_mask[iy, ix] > 0
-            pts_prev = pts_prev[on_grass]
-            pts_curr = pts_curr[on_grass]
-
-        if len(pts_prev) < 15:
-            self.H = None
-            self.prev_gray = curr_gray
-            self.prev_mask = curr_mask
-            self.confidence = 0.0
-            return 0.0
-
-        H_delta, inliers = cv2.findHomography(pts_prev, pts_curr, cv2.RANSAC, 3.0)
-        if H_delta is None or inliers is None:
-            self.H = None
-            self.prev_gray = curr_gray
-            self.prev_mask = curr_mask
-            self.confidence = 0.0
-            return 0.0
-
-        inlier_count = int(inliers.sum())
-        inlier_ratio = float(np.clip(inlier_count / float(len(p0)), 0.0, 1.0))
-
-        if inlier_ratio < 0.45 or inlier_count < 15:
+        if H_delta is None:
             self.H = None
             self.prev_gray = curr_gray
             self.prev_mask = curr_mask

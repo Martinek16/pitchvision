@@ -62,6 +62,7 @@
           <div class="calib-banner" id="calibBanner" role="group" aria-label="Pitch calibration">
             <span id="calibBannerText" aria-live="polite">Click a video point first; then adjust its numbered pitch point if needed.</span>
             <div class="calib-actions">
+              <button type="button" class="calib-cancel" id="calibFlipHalfBtn" hidden>Flip Half</button>
               <button type="button" class="calib-cancel" id="calibUndoBtn" disabled>Undo</button>
               <button type="button" class="calib-apply" id="calibApplyBtn" disabled>Apply</button>
               <button type="button" class="calib-cancel" id="calibCancelBtn">Cancel</button>
@@ -278,6 +279,7 @@
     </div>
   </footer>
 
+  <script src="/calibration.js"></script>
   <script>
     const topbar = document.getElementById("topbar");
     const fileInput = document.getElementById("fileInput");
@@ -305,6 +307,7 @@
     const calibCancelBtn = document.getElementById("calibCancelBtn");
     const calibUndoBtn = document.getElementById("calibUndoBtn");
     const calibApplyBtn = document.getElementById("calibApplyBtn");
+    const calibFlipHalfBtn = document.getElementById("calibFlipHalfBtn");
     const video = document.getElementById("video");
     const arCanvas = document.getElementById("arCanvas");
     const arCtx = arCanvas.getContext("2d");
@@ -371,6 +374,7 @@
     let trackingData = null;
     let calibrating = false;
     let clickedPoints = [];
+    let clickIds = [];
     let selectedPitchPoints = [];
     let selectedLandmarkIds = [];
     let activeCalibrationPointIndex = null;
@@ -381,8 +385,59 @@
     let calibrationEstimate = null;
     let calibrationRequestSequence = 0;
     let calibrationRequestInProgress = false;
+    let calibrationAmbiguousSide = false;
+    let calibrationSideResolved = false;
+    let calibrationFlipHalf = false;
+    let activeCalibrationAbortController = null;
+    const calibrationClientId = typeof crypto !== "undefined" && crypto.randomUUID
+      ? crypto.randomUUID()
+      : `calibration-${Date.now()}-${Math.random().toString(36).slice(2)}`;
     let previousCalibration = null;
     let anchorTimeSec = 0;
+    let calibrationController = null;
+    const calibrationState = {
+      get calibrating() { return calibrating; },
+      set calibrating(value) { calibrating = value; },
+      get clickedPoints() { return clickedPoints; },
+      set clickedPoints(value) { clickedPoints = value; },
+      get clickIds() { return clickIds; },
+      set clickIds(value) { clickIds = value; },
+      get selectedPitchPoints() { return selectedPitchPoints; },
+      set selectedPitchPoints(value) { selectedPitchPoints = value; },
+      get selectedLandmarkIds() { return selectedLandmarkIds; },
+      set selectedLandmarkIds(value) { selectedLandmarkIds = value; },
+      get activeCalibrationPointIndex() { return activeCalibrationPointIndex; },
+      set activeCalibrationPointIndex(value) { activeCalibrationPointIndex = value; },
+      get draggingCalibrationPointIndex() { return draggingCalibrationPointIndex; },
+      set draggingCalibrationPointIndex(value) { draggingCalibrationPointIndex = value; },
+      get calibrationPointerId() { return calibrationPointerId; },
+      set calibrationPointerId(value) { calibrationPointerId = value; },
+      get calibrationDragStart() { return calibrationDragStart; },
+      set calibrationDragStart(value) { calibrationDragStart = value; },
+      get calibrationDragMoved() { return calibrationDragMoved; },
+      set calibrationDragMoved(value) { calibrationDragMoved = value; },
+      get calibrationEstimate() { return calibrationEstimate; },
+      set calibrationEstimate(value) { calibrationEstimate = value; },
+      get calibrationRequestSequence() { return calibrationRequestSequence; },
+      set calibrationRequestSequence(value) { calibrationRequestSequence = value; },
+      get calibrationRequestInProgress() { return calibrationRequestInProgress; },
+      set calibrationRequestInProgress(value) { calibrationRequestInProgress = value; },
+      get calibrationAmbiguousSide() { return calibrationAmbiguousSide; },
+      set calibrationAmbiguousSide(value) { calibrationAmbiguousSide = value; },
+      get calibrationSideResolved() { return calibrationSideResolved; },
+      set calibrationSideResolved(value) { calibrationSideResolved = value; },
+      get calibrationFlipHalf() { return calibrationFlipHalf; },
+      set calibrationFlipHalf(value) { calibrationFlipHalf = value; },
+      get activeCalibrationAbortController() { return activeCalibrationAbortController; },
+      set activeCalibrationAbortController(value) { activeCalibrationAbortController = value; },
+      get calibrationClientId() { return calibrationClientId; },
+      get previousCalibration() { return previousCalibration; },
+      set previousCalibration(value) { previousCalibration = value; },
+      get anchorTimeSec() { return anchorTimeSec; },
+      set anchorTimeSec(value) { anchorTimeSec = value; },
+      get calibrationApplied() { return calibrationApplied; },
+      set calibrationApplied(value) { calibrationApplied = value; },
+    };
     let selectedPlayerId = null;
     let playerPeakSpeeds = new Map();
     let playerSummaryStats = new Map();
@@ -402,9 +457,13 @@
           pitch_length_m: pitchLengthInput.valueAsNumber,
           pitch_width_m: pitchWidthInput.valueAsNumber,
           image_points: clickedPoints,
+          click_ids: clickIds,
           pitch_points: selectedPitchPoints,
           landmark_ids: selectedLandmarkIds,
           auto_calibration: calibrationEstimate,
+          calibration_ambiguous_side: calibrationAmbiguousSide,
+          calibration_side_resolved: calibrationSideResolved,
+          calibration_flip_half: calibrationFlipHalf,
           anchor_time_sec: anchorTimeSec,
           calibration_applied: calibrationApplied,
         }));
@@ -414,9 +473,11 @@
     }
 
     function hasCompleteCalibrationPairs() {
-      return clickedPoints.length >= 4
-        && clickedPoints.length === selectedPitchPoints.length
-        && selectedPitchPoints.every(Array.isArray);
+      return calibrationController
+        ? calibrationController.hasCompletePairs()
+        : clickedPoints.length >= 4
+          && clickedPoints.length === selectedPitchPoints.length
+          && selectedPitchPoints.every(Array.isArray);
     }
 
     const RATES = [1, 0.5, 0.25, 1.5, 2];
@@ -633,105 +694,8 @@
       };
     }
 
-    function buildCalibrationLandmarks(lengthM, widthM) {
-      const L = Number(lengthM);
-      const W = Number(widthM);
-      const centerX = L / 2;
-      const centerY = W / 2;
-      const points = [
-        { id: "corner-0-0", label: "Pitch corner · x=0, y=0", point: [0, 0] },
-        { id: "corner-L-0", label: "Pitch corner · x=L, y=0", point: [L, 0] },
-        { id: "corner-L-W", label: "Pitch corner · x=L, y=W", point: [L, W] },
-        { id: "corner-0-W", label: "Pitch corner · x=0, y=W", point: [0, W] },
-        { id: "halfway-0", label: "Halfway line · y=0", point: [centerX, 0] },
-        { id: "halfway-W", label: "Halfway line · y=W", point: [centerX, W] },
-        { id: "center", label: "Center spot", point: [centerX, centerY] },
-        { id: "penalty-0", label: "Penalty spot · x=11", point: [11, centerY] },
-        { id: "penalty-L", label: "Penalty spot · x=L−11", point: [L - 11, centerY] },
-      ];
-
-      const addBoxCorners = (prefix, x1, x2, halfWidth, label) => {
-        points.push(
-          { id: `${prefix}-near-top`, label: `${label} corner · x=${x1.toFixed(1)}, y=${(centerY - halfWidth).toFixed(1)}`, point: [x1, centerY - halfWidth] },
-          { id: `${prefix}-far-top`, label: `${label} corner · x=${x2.toFixed(1)}, y=${(centerY - halfWidth).toFixed(1)}`, point: [x2, centerY - halfWidth] },
-          { id: `${prefix}-far-bottom`, label: `${label} corner · x=${x2.toFixed(1)}, y=${(centerY + halfWidth).toFixed(1)}`, point: [x2, centerY + halfWidth] },
-          { id: `${prefix}-near-bottom`, label: `${label} corner · x=${x1.toFixed(1)}, y=${(centerY + halfWidth).toFixed(1)}`, point: [x1, centerY + halfWidth] },
-        );
-      };
-      addBoxCorners("left-penalty", 0, 16.5, 20.16, "Left penalty-area");
-      addBoxCorners("right-penalty", L - 16.5, L, 20.16, "Right penalty-area");
-      addBoxCorners("left-goal", 0, 5.5, 9.16, "Left goal-area");
-      addBoxCorners("right-goal", L - 5.5, L, 9.16, "Right goal-area");
-
-      for (const [id, label, angle] of [
-        ["right", "Center-circle right", 0],
-        ["bottom-right", "Center-circle bottom-right", 45],
-        ["bottom", "Center-circle bottom", 90],
-        ["bottom-left", "Center-circle bottom-left", 135],
-        ["left", "Center-circle left", 180],
-        ["top-left", "Center-circle top-left", 225],
-        ["top", "Center-circle top", 270],
-        ["top-right", "Center-circle top-right", 315],
-      ]) {
-        const angleRadians = (angle / 180) * Math.PI;
-        points.push({
-          id: `center-circle-${id}`,
-          label,
-          point: [
-            centerX + 9.15 * Math.cos(angleRadians),
-            centerY + 9.15 * Math.sin(angleRadians),
-          ],
-        });
-      }
-      points.push(
-        { id: "left-penalty-arc-apex", label: "Left penalty-arc apex", point: [20.15, centerY] },
-        { id: "right-penalty-arc-apex", label: "Right penalty-arc apex", point: [L - 20.15, centerY] },
-      );
-
-      return points.filter(
-        ({ point }) => point[0] >= 0 && point[0] <= L && point[1] >= 0 && point[1] <= W
-      );
-    }
-
     function syncCalibrationPitchPoints() {
-      const landmarks = new Map(
-        buildCalibrationLandmarks(PITCH_W, PITCH_H).map((landmark) => [landmark.id, landmark.point])
-      );
-      if (calibrationEstimate && Array.isArray(calibrationEstimate.points)) {
-        const matched = Array.from({ length: clickedPoints.length }, (_, index) => {
-          const estimate = calibrationEstimate.points[index];
-          if (!estimate) return null;
-          const { landmark_id, pitch_point } = estimate;
-          const point = landmarks.get(landmark_id);
-          return point
-            ? { id: landmark_id, point }
-            : (Array.isArray(pitch_point) ? { id: landmark_id, point: pitch_point } : null);
-        });
-        selectedPitchPoints = matched.map((entry) => entry?.point || null);
-        selectedLandmarkIds = matched.map((entry) => entry?.id || null);
-        return;
-      }
-
-      const validImagePoints = [];
-      const validPitchPoints = [];
-      const validLandmarkIds = [];
-      let removed = 0;
-      for (let index = 0; index < selectedLandmarkIds.length; index++) {
-        const point = landmarks.get(selectedLandmarkIds[index]);
-        if (!point) {
-          removed++;
-          continue;
-        }
-        validImagePoints.push(clickedPoints[index]);
-        validPitchPoints.push(point);
-        validLandmarkIds.push(selectedLandmarkIds[index]);
-      }
-      clickedPoints = validImagePoints;
-      selectedPitchPoints = validPitchPoints;
-      selectedLandmarkIds = validLandmarkIds;
-      if (removed && calibrating) {
-        setStatus("Calibration points outside the updated pitch dimensions were removed.", "error");
-      }
+      if (calibrationController) calibrationController.syncPitchPoints();
     }
 
     function getPitchDimensions(reportInvalid = true) {
@@ -1318,32 +1282,7 @@
     }
 
     function drawCalibrationPitchOverlay(ctx, toX, toY) {
-      const points = calibrationEstimate && Array.isArray(calibrationEstimate.points)
-        ? calibrationEstimate.points
-        : [];
-      points.forEach((point, index) => {
-        if (!Array.isArray(point.pitch_point)) return;
-        const x = toX(point.pitch_point[0]);
-        const y = toY(point.pitch_point[1]);
-        const confirmed = point.status === "confirmed";
-        const selected = index === activeCalibrationPointIndex;
-        ctx.save();
-        ctx.beginPath();
-        ctx.arc(x, y, selected ? 7 : 6, 0, Math.PI * 2);
-        ctx.fillStyle = confirmed ? "#a3d977" : "rgba(245, 184, 75, 0.18)";
-        ctx.strokeStyle = selected ? "#ffffff" : confirmed ? "#a3d977" : "#f5b84b";
-        ctx.lineWidth = selected ? 2.5 : confirmed ? 2 : 1.5;
-        if (!confirmed) ctx.setLineDash([3, 2]);
-        ctx.fill();
-        ctx.stroke();
-        ctx.setLineDash([]);
-        ctx.fillStyle = confirmed ? "#101713" : "#f5b84b";
-        ctx.font = '500 9px "JetBrains Mono", monospace';
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        ctx.fillText(String(index + 1), x, y);
-        ctx.restore();
-      });
+      if (calibrationController) calibrationController.drawPitchOverlay(ctx, toX, toY);
     }
 
     const radarObserver = new ResizeObserver(() => {
@@ -1385,12 +1324,18 @@
         setPitchDimensionsDisabled(false);
         exitCalibration(false);
         clickedPoints = [];
+        clickIds = [];
         selectedPitchPoints = [];
         selectedLandmarkIds = [];
         activeCalibrationPointIndex = null;
         draggingCalibrationPointIndex = null;
         calibrationPointerId = null;
         calibrationEstimate = null;
+        calibrationAmbiguousSide = false;
+        calibrationSideResolved = false;
+        calibrationFlipHalf = false;
+        activeCalibrationAbortController?.abort();
+        activeCalibrationAbortController = null;
         calibrationRequestSequence++;
         calibrationRequestInProgress = false;
         previousCalibration = null;
@@ -1481,162 +1426,58 @@
       if (file) handleFileUpload(file);
     });
 
-    /* ---------- Multi-point pitch calibration ---------- */
+    calibrationController = window.PitchVisionCalibration.createPitchCalibrationController({
+      state: calibrationState,
+      elements: {
+        arCanvas,
+        calibApplyBtn,
+        calibBanner,
+        calibBannerText,
+        calibBtn,
+        calibCancelBtn,
+        calibFlipHalfBtn,
+        calibProgress,
+        calibUndoBtn,
+        radarCanvas,
+        video,
+      },
+      callbacks: {
+        applyReanchorNow,
+        clamp,
+        drawPitchFrame,
+        ensureRenderLoop,
+        getCurrentFrame: () => trackingData ? getNearestFrame(video.currentTime) : null,
+        getCurrentJob: () => currentJob,
+        getPitchDimensions: () => {
+          const dimensions = getPitchDimensions(false);
+          return dimensions
+            ? { pitchLength: dimensions.length, pitchWidth: dimensions.width }
+            : null;
+        },
+        getPitchGeometry: () => ({
+          worldWidth: WORLD_W,
+          pitchWidth: PITCH_W,
+          pitchHeight: PITCH_H,
+          margin: PITCH_MARGIN,
+        }),
+        getTrackingData: () => trackingData,
+        saveSessionJob,
+        selectPlayerFromRadar,
+        selectPlayerFromVideo,
+        setAnalysisInProgress: (value) => { analysisInProgress = value; },
+        setStatus,
+        updateWorkflowUI,
+      },
+    });
+    calibrationController.bindEvents();
 
     function updateCalibUI() {
-      const count = clickedPoints.length;
-      const estimates = calibrationEstimate && Array.isArray(calibrationEstimate.points)
-        ? calibrationEstimate.points
-        : [];
-      const isConfirmed = calibrationEstimate?.status === "confirmed"
-        && count >= 5
-        && estimates.length === count
-        && estimates.every((point) =>
-          point.status === "confirmed" && Array.isArray(point.pitch_point)
-        )
-        && hasCompleteCalibrationPairs();
-      calibProgress.textContent = `${count} points`;
-      calibProgress.style.display = calibrating || count > 0 ? "inline" : "none";
-      calibUndoBtn.disabled = count === 0;
-      calibApplyBtn.textContent = "Apply";
-      calibApplyBtn.disabled = !isConfirmed || calibrationRequestInProgress;
-
-      if (!calibrating) return;
-      calibBannerText.textContent = calibrationRequestInProgress
-        ? `Checking ${count} point pair(s)…`
-        : count === 4 && calibrationEstimate?.status === "confirmed"
-          ? "Four pairs fit exactly; add a fifth point to confirm RANSAC reliability."
-        : calibrationEstimate?.message
-          || `${count} video point(s) collected. The radar will suggest numbered pairs automatically.`;
+      calibrationController.updateUI();
     }
 
     function exitCalibration(completed) {
-      calibrating = false;
-      calibrationRequestSequence++;
-      calibrationRequestInProgress = false;
-      calibBanner.classList.remove("visible");
-      arCanvas.classList.remove("calibrating");
-      radarCanvas.classList.remove("calibrating");
-      radarCanvas.style.cursor = "";
-      radarCanvas.style.touchAction = "";
-      radarCanvas.setAttribute("aria-label", "Interactive 2D pitch radar");
-      calibBtn.classList.remove("active");
-      draggingCalibrationPointIndex = null;
-      calibrationDragStart = null;
-
-      if (completed) {
-        previousCalibration = null;
-        activeCalibrationPointIndex = null;
-        calibBtn.classList.add("done");
-      } else {
-        clickedPoints = previousCalibration ? previousCalibration.imagePoints : [];
-        selectedPitchPoints = previousCalibration ? previousCalibration.pitchPoints : [];
-        selectedLandmarkIds = previousCalibration ? previousCalibration.landmarkIds : [];
-        calibrationEstimate = previousCalibration ? previousCalibration.estimate : null;
-        previousCalibration = null;
-        activeCalibrationPointIndex = clickedPoints.length ? clickedPoints.length - 1 : null;
-        calibBtn.classList.toggle("done", clickedPoints.length >= 4);
-      }
-
-      syncCalibrationPitchPoints();
-      updateCalibUI();
-      drawPitchFrame(trackingData ? getNearestFrame(video.currentTime) : null);
-      saveSessionJob();
-      updateWorkflowUI();
+      calibrationController.exit(completed);
     }
-
-    function finishCalibration() {
-      if (
-        !calibrating
-        || clickedPoints.length < 5
-        || calibrationEstimate?.status !== "confirmed"
-        || calibrationEstimate.points.length !== clickedPoints.length
-        || calibrationEstimate.points.some((point) =>
-          point.status !== "confirmed" || !Array.isArray(point.pitch_point)
-        )
-        || !hasCompleteCalibrationPairs()
-      ) {
-        setStatus(
-          calibrationEstimate?.message
-            || "Add a fifth matching point to confirm the calibration with RANSAC.",
-          "working"
-        );
-        return;
-      }
-      calibrationApplied = true;
-      exitCalibration(true);
-      if (trackingData) {
-        analysisInProgress = true;
-        updateWorkflowUI();
-        applyReanchorNow();
-      } else {
-        setStatus(`${clickedPoints.length} calibration pairs ready · run analysis`, "done");
-        updateWorkflowUI();
-      }
-    }
-
-    calibBtn.addEventListener("click", () => {
-      if (!currentJob) return;
-      if (calibrating) {
-        exitCalibration(false);
-        setStatus("Calibration cancelled", "idle");
-        return;
-      }
-      video.pause();
-      previousCalibration = {
-        imagePoints: clickedPoints.slice(),
-        pitchPoints: selectedPitchPoints.slice(),
-        landmarkIds: selectedLandmarkIds.slice(),
-        estimate: calibrationEstimate ? JSON.parse(JSON.stringify(calibrationEstimate)) : null,
-      };
-      clickedPoints = previousCalibration.imagePoints.slice();
-      selectedPitchPoints = previousCalibration.pitchPoints.slice();
-      selectedLandmarkIds = previousCalibration.landmarkIds.slice();
-      activeCalibrationPointIndex = clickedPoints.length ? clickedPoints.length - 1 : null;
-      activeCalibrationPointIndex = clickedPoints.length ? clickedPoints.length - 1 : null;
-      calibrationEstimate = previousCalibration.estimate;
-      calibrationRequestSequence++;
-      calibrationRequestInProgress = false;
-      calibrating = true;
-      anchorTimeSec = Number.isFinite(video.currentTime) ? video.currentTime : 0;
-      saveSessionJob();
-      calibBtn.classList.remove("done");
-      calibBtn.classList.add("active");
-      calibBanner.classList.add("visible");
-      arCanvas.classList.add("calibrating");
-      radarCanvas.classList.remove("calibrating");
-      radarCanvas.style.cursor = "crosshair";
-      radarCanvas.style.touchAction = "none";
-      radarCanvas.setAttribute("aria-label", "2D pitch radar preview. Click or drag numbered calibration points to adjust them.");
-      updateCalibUI();
-      updateWorkflowUI();
-      drawPitchFrame(null);
-      setStatus("Click video points first; adjust their numbered radar points if needed.", "working");
-      ensureRenderLoop();
-    });
-
-    calibApplyBtn.addEventListener("click", finishCalibration);
-
-    calibUndoBtn.addEventListener("click", () => {
-      clickedPoints.pop();
-      selectedPitchPoints.pop();
-      selectedLandmarkIds.pop();
-      activeCalibrationPointIndex = clickedPoints.length ? clickedPoints.length - 1 : null;
-      if (calibrationEstimate?.points) {
-        calibrationEstimate = {
-          ...calibrationEstimate,
-          points: calibrationEstimate.points.slice(0, clickedPoints.length),
-        };
-      }
-      updateCalibUI();
-      drawPitchFrame(null);
-      void requestAutoCalibrationMatch();
-    });
-
-    calibCancelBtn.addEventListener("click", () => {
-      exitCalibration(false);
-      setStatus("Calibration cancelled", "idle");
-    });
 
     async function applyReanchorNow() {
       if (
@@ -1687,413 +1528,6 @@
         updateWorkflowUI();
       }
     }
-
-    function applyCalibrationValidation(result, allowConfirm = true) {
-      const previousEstimate = calibrationEstimate || {};
-      const previousPoints = previousEstimate.points || [];
-      const confirmed = allowConfirm && result.status === "confirmed";
-      calibrationEstimate = {
-        status: confirmed ? "confirmed" : "predicted",
-        message: allowConfirm
-          ? result.message
-          : `Automatic match is uncertain · ${result.inlier_count}/${result.pair_count} RANSAC inliers. Adjust a point to confirm.`,
-        collected_points: clickedPoints.length,
-        required_points: 4,
-        confidence: allowConfirm
-          ? result.confidence
-          : Math.min(
-            result.confidence,
-            Number.isFinite(previousEstimate.confidence)
-              ? previousEstimate.confidence
-              : result.confidence,
-          ),
-        homography: confirmed ? result.homography : null,
-        points: clickedPoints.map((imagePoint, index) => {
-          const previous = previousPoints[index] || {};
-          const isInlier = confirmed && result.inliers[index];
-          return {
-            ...previous,
-            image_point: imagePoint.slice(),
-            pitch_point: selectedPitchPoints[index],
-            landmark_id: selectedLandmarkIds[index] ?? null,
-            status: isInlier ? "confirmed" : "predicted",
-            confidence: isInlier ? result.confidence : 0,
-          };
-        }),
-      };
-    }
-
-    async function validateCalibrationPairs(allowConfirm = true) {
-      const pairCount = selectedPitchPoints.filter(Array.isArray).length;
-      if (pairCount < 4) {
-        const remaining = 4 - pairCount;
-        calibrationEstimate = {
-          ...(calibrationEstimate || {}),
-          status: "collecting",
-          message: `${pairCount} pairs · ${remaining} more needed`,
-          collected_points: pairCount,
-          required_points: 4,
-        };
-        updateCalibUI();
-        drawPitchFrame(null);
-        saveSessionJob();
-        setStatus(calibrationEstimate.message, "working");
-        return;
-      }
-      if (!hasCompleteCalibrationPairs()) {
-        const missing = selectedPitchPoints.filter((point) => !Array.isArray(point)).length;
-        calibrationEstimate = {
-          ...(calibrationEstimate || {}),
-          status: "predicted",
-          message: `${missing} radar point(s) still need a position.`,
-          collected_points: clickedPoints.length,
-          required_points: 4,
-        };
-        updateCalibUI();
-        setStatus(calibrationEstimate.message, "working");
-        return;
-      }
-
-      const requestId = ++calibrationRequestSequence;
-      const dimensions = getPitchDimensions(false);
-      if (!dimensions || !currentJob) return;
-      calibrationRequestInProgress = true;
-      if (calibrationEstimate) {
-        calibrationEstimate = {
-          ...calibrationEstimate,
-          status: "predicted",
-          message: `Checking ${clickedPoints.length} pairs with RANSAC…`,
-          points: calibrationEstimate.points.map((point) => ({
-            ...point,
-            status: "predicted",
-            confidence: 0,
-          })),
-        };
-      }
-      updateCalibUI();
-      try {
-        const response = await fetch(`/api/calibration/validate/${currentJob.job_id}`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            image_points: clickedPoints,
-            pitch_points: selectedPitchPoints,
-            anchor_time_sec: anchorTimeSec,
-            pitch_length_m: dimensions.length,
-            pitch_width_m: dimensions.width,
-          }),
-        });
-        if (!response.ok) {
-          let detail = response.statusText;
-          try {
-            const error = await response.json();
-            if (error && error.detail) detail = error.detail;
-          } catch (_) {}
-          throw new Error(detail || `HTTP ${response.status}`);
-        }
-        const result = await response.json();
-        if (requestId !== calibrationRequestSequence) return;
-        applyCalibrationValidation(result, allowConfirm);
-        syncCalibrationPitchPoints();
-        setStatus(
-          calibrationEstimate.message,
-          calibrationEstimate.status === "confirmed" ? "done" : "working"
-        );
-      } catch (error) {
-        if (requestId !== calibrationRequestSequence) return;
-        calibrationEstimate = {
-          ...(calibrationEstimate || {}),
-          status: "predicted",
-          message: `Could not validate pairs: ${error.message}`,
-          collected_points: clickedPoints.length,
-          required_points: 4,
-          confidence: 0,
-          homography: null,
-          points: clickedPoints.map((imagePoint, index) => ({
-            image_point: imagePoint.slice(),
-            pitch_point: selectedPitchPoints[index] || null,
-            landmark_id: selectedLandmarkIds[index] ?? null,
-            status: "predicted",
-            confidence: 0,
-          })),
-        };
-        setStatus(calibrationEstimate.message, "working");
-      } finally {
-        if (requestId === calibrationRequestSequence) {
-          calibrationRequestInProgress = false;
-          updateCalibUI();
-          drawPitchFrame(null);
-          saveSessionJob();
-        }
-      }
-    }
-
-    async function requestAutoCalibrationMatch() {
-      const requestId = ++calibrationRequestSequence;
-      if (!currentJob) return;
-      if (!clickedPoints.length) {
-        calibrationRequestInProgress = false;
-        calibrationEstimate = null;
-        selectedPitchPoints = [];
-        selectedLandmarkIds = [];
-        activeCalibrationPointIndex = null;
-        saveSessionJob();
-        updateCalibUI();
-        drawPitchFrame(null);
-        return;
-      }
-
-      const submittedPoints = clickedPoints.map((point) => point.slice());
-      const manualOverrides = clickedPoints.map((_, index) =>
-        selectedLandmarkIds[index] == null && Array.isArray(selectedPitchPoints[index])
-          ? selectedPitchPoints[index].slice()
-          : null
-      );
-      const dimensions = getPitchDimensions(false);
-      if (!dimensions) {
-        setStatus("Enter valid pitch dimensions before matching calibration points.", "error");
-        return;
-      }
-      calibrationRequestInProgress = true;
-      updateCalibUI();
-      try {
-        const response = await fetch(`/api/calibration/auto/${currentJob.job_id}`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            image_points: submittedPoints,
-            anchor_time_sec: anchorTimeSec,
-            pitch_length_m: dimensions.length,
-            pitch_width_m: dimensions.width,
-          }),
-        });
-        if (!response.ok) {
-          let detail = response.statusText;
-          try {
-            const error = await response.json();
-            if (error && error.detail) detail = error.detail;
-          } catch (_) {}
-          throw new Error(detail || `HTTP ${response.status}`);
-        }
-
-        const estimate = await response.json();
-        if (requestId !== calibrationRequestSequence) return;
-        estimate.points = submittedPoints.map((imagePoint, index) => {
-          const point = estimate.points?.[index] || {};
-          if (manualOverrides[index]) {
-            return {
-              ...point,
-              image_point: imagePoint,
-              pitch_point: manualOverrides[index],
-              landmark_id: null,
-              status: "predicted",
-              confidence: 0,
-            };
-          }
-          return { ...point, image_point: imagePoint };
-        });
-        calibrationEstimate = estimate;
-        syncCalibrationPitchPoints();
-        calibrationRequestInProgress = false;
-        updateCalibUI();
-        drawPitchFrame(null);
-        saveSessionJob();
-        setStatus(
-          estimate.message || "Calibration points checked.",
-          estimate.status === "confirmed" ? "done" : "working"
-        );
-        if (clickedPoints.length >= 4 && hasCompleteCalibrationPairs()) {
-          await validateCalibrationPairs(
-            manualOverrides.some(Array.isArray) || estimate.status === "confirmed"
-          );
-        }
-      } catch (error) {
-        if (requestId !== calibrationRequestSequence) return;
-        calibrationRequestInProgress = false;
-        calibrationEstimate = {
-          status: "collecting",
-          message: `Could not match pitch markings: ${error.message}`,
-          collected_points: clickedPoints.length,
-          required_points: 4,
-          confidence: 0,
-          homography: null,
-          points: submittedPoints.map((imagePoint, index) => ({
-            image_point: imagePoint,
-            pitch_point: manualOverrides[index],
-            landmark_id: null,
-            status: "predicted",
-            confidence: 0,
-          })),
-        };
-        syncCalibrationPitchPoints();
-        updateCalibUI();
-        drawPitchFrame(null);
-        setStatus(calibrationEstimate.message, "error");
-      }
-    }
-
-    function pitchPointFromRadarEvent(event) {
-      const rect = radarCanvas.getBoundingClientRect();
-      const scale = rect.width / WORLD_W;
-      if (!rect.width || !scale) return null;
-      return [
-        clamp((event.clientX - rect.left) / scale - PITCH_MARGIN, 0, PITCH_W),
-        clamp((event.clientY - rect.top) / scale - PITCH_MARGIN, 0, PITCH_H),
-      ];
-    }
-
-    function findCalibrationPointAt(event) {
-      const rect = radarCanvas.getBoundingClientRect();
-      const scale = rect.width / WORLD_W;
-      let nearestIndex = null;
-      let nearestDistance = 15 * 15;
-      selectedPitchPoints.forEach((point, index) => {
-        if (!Array.isArray(point)) return;
-        const x = rect.left + (PITCH_MARGIN + point[0]) * scale;
-        const y = rect.top + (PITCH_MARGIN + point[1]) * scale;
-        const dx = event.clientX - x;
-        const dy = event.clientY - y;
-        const distance = dx * dx + dy * dy;
-        if (distance <= nearestDistance) {
-          nearestIndex = index;
-          nearestDistance = distance;
-        }
-      });
-      return nearestIndex;
-    }
-
-    function moveCalibrationPitchPoint(index, point) {
-      if (index < 0 || index >= clickedPoints.length) return;
-      const pitchPoint = [Number(point[0].toFixed(2)), Number(point[1].toFixed(2))];
-      selectedPitchPoints[index] = pitchPoint;
-      selectedLandmarkIds[index] = null;
-      const points = Array.from({ length: clickedPoints.length }, (_, pointIndex) =>
-        calibrationEstimate?.points?.[pointIndex] || {
-          image_point: clickedPoints[pointIndex].slice(),
-          pitch_point: null,
-          landmark_id: null,
-          status: "predicted",
-          confidence: 0,
-        }
-      );
-      points[index] = {
-        ...points[index],
-        image_point: clickedPoints[index].slice(),
-        pitch_point: pitchPoint,
-        landmark_id: null,
-        status: "predicted",
-        confidence: 0,
-      };
-      calibrationEstimate = {
-        ...(calibrationEstimate || {}),
-        status: "predicted",
-        message: `Point ${index + 1} moved; checking the point pairs with RANSAC…`,
-        collected_points: clickedPoints.length,
-        required_points: 4,
-        confidence: 0,
-        homography: null,
-        points,
-      };
-      activeCalibrationPointIndex = index;
-      updateCalibUI();
-      drawPitchFrame(null);
-    }
-
-    function finishRadarCalibrationPointer(event) {
-      if (event.pointerId !== calibrationPointerId) return;
-      const pointIndex = draggingCalibrationPointIndex;
-      const moved = calibrationDragMoved;
-      if (radarCanvas.hasPointerCapture(event.pointerId)) {
-        radarCanvas.releasePointerCapture(event.pointerId);
-      }
-      calibrationPointerId = null;
-      draggingCalibrationPointIndex = null;
-      calibrationDragStart = null;
-      calibrationDragMoved = false;
-      if (pointIndex === null) return;
-
-      if (moved) {
-        saveSessionJob();
-        void validateCalibrationPairs();
-      } else {
-        calibrationEstimate = {
-          ...(calibrationEstimate || {}),
-          message: `Point ${pointIndex + 1} selected. Drag it or click its new radar position.`,
-        };
-        updateCalibUI();
-        saveSessionJob();
-      }
-    }
-
-    radarCanvas.addEventListener("pointerdown", (event) => {
-      if (!calibrating || event.button !== 0 || calibrationRequestInProgress) return;
-      const pitchPoint = pitchPointFromRadarEvent(event);
-      if (!pitchPoint) return;
-      const hitIndex = findCalibrationPointAt(event);
-      const pointIndex = hitIndex === null ? activeCalibrationPointIndex : hitIndex;
-      if (pointIndex === null || pointIndex >= clickedPoints.length) {
-        setStatus("Click a point on the video first.", "working");
-        return;
-      }
-
-      event.preventDefault();
-      activeCalibrationPointIndex = pointIndex;
-      draggingCalibrationPointIndex = pointIndex;
-      calibrationPointerId = event.pointerId;
-      calibrationDragStart = { x: event.clientX, y: event.clientY };
-      calibrationDragMoved = hitIndex === null;
-      radarCanvas.setPointerCapture(event.pointerId);
-      if (hitIndex === null) moveCalibrationPitchPoint(pointIndex, pitchPoint);
-      updateCalibUI();
-      drawPitchFrame(null);
-    });
-
-    radarCanvas.addEventListener("pointermove", (event) => {
-      if (
-        !calibrating
-        || event.pointerId !== calibrationPointerId
-        || draggingCalibrationPointIndex === null
-      ) return;
-      const dx = event.clientX - calibrationDragStart.x;
-      const dy = event.clientY - calibrationDragStart.y;
-      if (dx * dx + dy * dy > 9) calibrationDragMoved = true;
-      const pitchPoint = pitchPointFromRadarEvent(event);
-      if (pitchPoint) moveCalibrationPitchPoint(draggingCalibrationPointIndex, pitchPoint);
-    });
-
-    radarCanvas.addEventListener("pointerup", finishRadarCalibrationPointer);
-    radarCanvas.addEventListener("pointercancel", finishRadarCalibrationPointer);
-
-    arCanvas.addEventListener("click", (e) => {
-      if (!currentJob) return;
-      if (!calibrating) {
-        selectPlayerFromVideo(e);
-        return;
-      }
-
-      const rect = arCanvas.getBoundingClientRect();
-      if (!rect.width || !rect.height) return;
-      const scaleX = currentJob.width / rect.width;
-      const scaleY = currentJob.height / rect.height;
-      clickedPoints.push([
-        Math.round((e.clientX - rect.left) * scaleX),
-        Math.round((e.clientY - rect.top) * scaleY),
-      ]);
-      selectedPitchPoints.push(null);
-      selectedLandmarkIds.push(null);
-      activeCalibrationPointIndex = clickedPoints.length - 1;
-      updateCalibUI();
-      drawPitchFrame(null);
-      void requestAutoCalibrationMatch();
-    });
-
-    radarCanvas.addEventListener("click", (e) => {
-      if (calibrating) {
-        e.preventDefault();
-        return;
-      }
-      selectPlayerFromRadar(e);
-    });
 
     /* ---------- Analysis with async background job + /api/status polling ---------- */
 
@@ -2790,38 +2224,7 @@
     }
 
     function drawCalibrationOverlay(ctx, sx, sy) {
-      clickedPoints.forEach((pt, idx) => {
-        const x = pt[0] * sx;
-        const y = pt[1] * sy;
-        const color = "#a3d977";
-
-        ctx.strokeStyle = color;
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        ctx.moveTo(x - 7, y);
-        ctx.lineTo(x + 7, y);
-        ctx.moveTo(x, y - 7);
-        ctx.lineTo(x, y + 7);
-        ctx.stroke();
-
-        ctx.beginPath();
-        ctx.arc(x, y, 2.5, 0, Math.PI * 2);
-        ctx.fillStyle = color;
-        ctx.fill();
-
-        const label = String(idx + 1);
-        ctx.font = '500 11px "JetBrains Mono", monospace';
-        const tw = ctx.measureText(label).width;
-        const pillW = tw + 10;
-        const pillH = 18;
-        drawRoundedRect(ctx, x + 8, y - 22, pillW, pillH, 4);
-        ctx.fillStyle = "rgba(12, 13, 15, 0.84)";
-        ctx.fill();
-        ctx.fillStyle = color;
-        ctx.textAlign = "left";
-        ctx.textBaseline = "middle";
-        ctx.fillText(label, x + 13, y - 13);
-      });
+      if (calibrationController) calibrationController.drawVideoOverlay(ctx, sx, sy);
     }
 
     function drawArOverlay(frame, trailFrames = []) {
@@ -3014,6 +2417,7 @@
         pitchWidthInput.value = String(dimensions.width);
 
         clickedPoints = [];
+        clickIds = [];
         selectedPitchPoints = [];
         selectedLandmarkIds = [];
         activeCalibrationPointIndex = null;
@@ -3040,6 +2444,16 @@
           if (calibrationEstimate.points.length !== clickedPoints.length) {
             calibrationEstimate = null;
           }
+          clickIds = Array.isArray(saved.click_ids)
+            && saved.click_ids.length === clickedPoints.length
+            ? saved.click_ids.map(String)
+            : clickedPoints.map((_, index) => `restored-${currentJob.job_id}-${index}`);
+          if (calibrationEstimate) {
+            calibrationEstimate.points = calibrationEstimate.points.map((point, index) => ({
+              ...point,
+              click_id: clickIds[index],
+            }));
+          }
         }
         if (!calibrationEstimate) {
           const seenLandmarks = new Set();
@@ -3061,9 +2475,15 @@
             }
             seenLandmarks.add(landmarkId);
             clickedPoints.push(point);
+            clickIds.push(`restored-${currentJob.job_id}-${index}`);
             selectedLandmarkIds.push(landmarkId);
           }
         }
+        calibrationAmbiguousSide = Boolean(
+          saved.calibration_ambiguous_side || calibrationEstimate?.ambiguous_side
+        );
+        calibrationSideResolved = Boolean(saved.calibration_side_resolved);
+        calibrationFlipHalf = Boolean(saved.calibration_flip_half);
         activeCalibrationPointIndex = clickedPoints.length ? clickedPoints.length - 1 : null;
 
         anchorTimeSec = Number.isFinite(saved.anchor_time_sec) && saved.anchor_time_sec >= 0

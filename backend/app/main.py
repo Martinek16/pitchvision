@@ -8,17 +8,18 @@ from typing import Optional, Dict, Literal
 
 import cv2
 import numpy as np
-from fastapi import FastAPI, UploadFile, File, Form, HTTPException
+from fastapi import FastAPI, UploadFile, File, Form, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
 from pydantic import ValidationError
 
 from app.cv.calibration import (
-    auto_match_landmarks,
-    detect_local_pitch_feature,
+    calculate_pitch_homography,
+    homography_orientation_is_valid,
     validate_calibration_points,
 )
+from app.cv.calibration_auto import estimate_auto_calibration
 from app.cv.cache import load_tracks_cache, save_tracks_cache
 from app.cv.pipeline import (
     TacticalAnalyzer,
@@ -48,10 +49,42 @@ WORKSPACE.mkdir(exist_ok=True)
 LOGO_PATH = Path(__file__).resolve().parents[2] / "img.png"
 FAVICON_PATH = Path(__file__).resolve().parents[2] / "favicon.png"
 STYLESHEET_PATH = Path(__file__).resolve().parents[2] / "frontend" / "styles.css"
+CALIBRATION_SCRIPT_PATH = Path(__file__).resolve().parents[2] / "frontend" / "calibration.js"
 app.mount("/media", StaticFiles(directory=str(WORKSPACE)), name="media")
 
 JOB_STATUS: Dict[str, dict] = {}
 CANCEL_EVENTS: Dict[str, threading.Event] = {}
+CALIBRATION_REQUESTS: Dict[tuple, tuple[int, threading.Event]] = {}
+CALIBRATION_REQUESTS_LOCK = threading.Lock()
+
+
+def _begin_calibration_request(
+    job_id: str,
+    client_id: str,
+    requested_sequence: int,
+) -> tuple[Optional[threading.Event], int]:
+    key = (job_id, client_id)
+    with CALIBRATION_REQUESTS_LOCK:
+        previous = CALIBRATION_REQUESTS.get(key)
+        previous_sequence = previous[0] if previous else 0
+        if requested_sequence and requested_sequence <= previous_sequence:
+            return None, requested_sequence
+        sequence = requested_sequence or previous_sequence + 1
+        if previous:
+            previous[1].set()
+        cancellation = threading.Event()
+        CALIBRATION_REQUESTS[key] = (sequence, cancellation)
+        return cancellation, sequence
+
+
+def _is_latest_calibration_request(
+    job_id: str,
+    client_id: str,
+    sequence: int,
+) -> bool:
+    with CALIBRATION_REQUESTS_LOCK:
+        current = CALIBRATION_REQUESTS.get((job_id, client_id))
+        return current is not None and current[0] == sequence and not current[1].is_set()
 
 
 def _parse_calibration(calibration_json: str) -> CalibrationRequest:
@@ -362,63 +395,6 @@ async def reanchor_pitch(
     return updated
 
 
-def _estimate_auto_calibration(
-    video_path: Path,
-    request: AutoCalibrationRequest,
-) -> dict:
-    cap = cv2.VideoCapture(str(video_path))
-    if not cap.isOpened():
-        raise ValueError("The uploaded video could not be opened for calibration.")
-    try:
-        fps = float(cap.get(cv2.CAP_PROP_FPS))
-        frame_index = max(0, int(round(request.anchor_time_sec * (fps if fps > 0 else 30.0))))
-        cap.set(cv2.CAP_PROP_POS_FRAMES, frame_index)
-        success, frame = cap.read()
-        if not success or frame is None:
-            raise ValueError("Could not read the selected video frame for calibration.")
-
-        height, width = frame.shape[:2]
-        if any(x >= width or y >= height for x, y in request.image_points):
-            raise ValueError("A calibration click lies outside the video frame.")
-
-        features = []
-        for x, y in request.image_points:
-            detected = detect_local_pitch_feature(frame, x, y)
-            features.append({
-                **(detected or {}),
-                "image_point": (float(x), float(y)),
-                "topology": detected["topology"] if detected else None,
-                "arms": detected["arms"] if detected else (),
-                "nearby_junctions": detected["nearby_junctions"] if detected else [],
-            })
-        result = auto_match_landmarks(
-            features,
-            request.pitch_length_m,
-            request.pitch_width_m,
-        )
-        estimates = result["points"]
-        if len(estimates) != len(request.image_points):
-            estimates = [{} for _ in request.image_points]
-        result["points"] = [
-            {
-                **estimate,
-                "image_point": request.image_points[index],
-                "pitch_point": estimate.get("pitch_point"),
-                "landmark_id": estimate.get("landmark_id"),
-                "status": estimate.get("status", "predicted"),
-                "confidence": estimate.get(
-                    "confidence",
-                    feature.get("confidence", 0.0),
-                ),
-                "feature_type": feature.get("topology"),
-            }
-            for index, (estimate, feature) in enumerate(zip(estimates, features))
-        ]
-        return result
-    finally:
-        cap.release()
-
-
 @app.post(
     "/api/calibration/auto/{job_id}",
     response_model=AutoCalibrationResult,
@@ -426,16 +402,38 @@ def _estimate_auto_calibration(
 async def auto_calibrate_pitch(
     job_id: str,
     request: AutoCalibrationRequest,
+    http_request: Request,
 ):
     if not re.fullmatch(r"[a-f0-9]{8}", job_id):
         raise HTTPException(status_code=404, detail="Job not found.")
     video_path = WORKSPACE / job_id / "input.mp4"
     if not video_path.exists():
         raise HTTPException(status_code=404, detail="Job not found.")
+    cancellation, request_seq = _begin_calibration_request(
+        job_id,
+        request.client_id,
+        request.request_seq,
+    )
+    if cancellation is None:
+        raise HTTPException(status_code=409, detail="A newer calibration request already exists.")
+    request = request.model_copy(update={"request_seq": request_seq})
+    worker = asyncio.create_task(
+        asyncio.to_thread(estimate_auto_calibration, video_path, request, cancellation)
+    )
     try:
-        result = await asyncio.to_thread(_estimate_auto_calibration, video_path, request)
+        while not worker.done():
+            if await http_request.is_disconnected():
+                cancellation.set()
+                worker.add_done_callback(
+                    lambda task: task.exception() if not task.cancelled() else None
+                )
+                raise HTTPException(status_code=499, detail="Calibration request disconnected.")
+            await asyncio.sleep(0.025)
+        result = await worker
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    if not _is_latest_calibration_request(job_id, request.client_id, request_seq):
+        raise HTTPException(status_code=409, detail="Calibration result was superseded.")
     return result
 
 
@@ -446,6 +444,7 @@ async def auto_calibrate_pitch(
 async def validate_pitch_calibration(
     job_id: str,
     request: CalibrationRequest,
+    http_request: Request,
 ):
     if not re.fullmatch(r"[a-f0-9]{8}", job_id):
         raise HTTPException(status_code=404, detail="Job not found.")
@@ -456,9 +455,18 @@ async def validate_pitch_calibration(
     pair_count = len(image_points)
     if pair_count < 4 or len(pitch_points) != pair_count:
         raise HTTPException(status_code=422, detail="At least 4 matching point pairs are required.")
+    if request.click_ids is not None and len(request.click_ids) != pair_count:
+        raise HTTPException(status_code=422, detail="Click IDs must match the calibration pairs.")
+    cancellation, request_seq = _begin_calibration_request(
+        job_id,
+        request.client_id,
+        request.request_seq,
+    )
+    if cancellation is None:
+        raise HTTPException(status_code=409, detail="A newer calibration request already exists.")
 
     try:
-        image, pitch = validate_calibration_points(
+        homography, inliers = calculate_pitch_homography(
             image_points,
             pitch_points,
             request.pitch_length_m,
@@ -473,35 +481,49 @@ async def validate_pitch_calibration(
             "confidence": 0.0,
             "inliers": [False] * pair_count,
             "homography": None,
+            "click_ids": request.click_ids or [],
+            "request_seq": request_seq,
         }
 
-    try:
-        homography, inliers = cv2.findHomography(image, pitch, cv2.RANSAC, 5.0)
-    except cv2.error:
-        homography, inliers = None, None
     inlier_count = int(cv2.countNonZero(inliers)) if inliers is not None else 0
     inlier_ratio = inlier_count / pair_count
     confidence = inlier_ratio if pair_count >= 5 else inlier_ratio * 0.5
+    projected = cv2.perspectiveTransform(
+        np.asarray(image_points, dtype=np.float32).reshape(-1, 1, 2),
+        homography.astype(np.float32),
+    ).reshape(-1, 2) if homography is not None else None
+    residuals = (
+        np.linalg.norm(projected - np.asarray(pitch_points, dtype=np.float32), axis=1)
+        if projected is not None
+        else np.asarray([])
+    )
+    reprojection_error = (
+        float(np.sqrt(np.mean(np.square(residuals[np.asarray(inliers).reshape(-1) > 0]))))
+        if len(residuals) and inliers is not None and np.count_nonzero(inliers)
+        else None
+    )
     reliable = (
         homography is not None
         and homography.shape == (3, 3)
-        and np.isfinite(homography).all()
         and pair_count >= 5
-        and inlier_count >= 4
-        and inlier_ratio >= 0.75
-        and np.linalg.matrix_rank(homography) == 3
+        and inlier_count >= 5
+        and inlier_ratio >= 0.70
+        and reprojection_error is not None
+        and reprojection_error <= 3.0
     )
+    if not _is_latest_calibration_request(job_id, request.client_id, request_seq):
+        raise HTTPException(status_code=409, detail="Calibration result was superseded.")
     return {
         "status": "confirmed" if reliable else "predicted",
         "message": (
             f"{inlier_count}/{pair_count} pairs are RANSAC inliers · "
-            f"{round(confidence * 100)}% confidence."
+            f"{round(confidence * 100)}% confidence · {reprojection_error:.2f}m reprojection."
             if reliable
             else (
-                f"{inlier_count}/{pair_count} pairs fit, but a fifth point is needed "
-                "to confirm RANSAC reliability."
+                f"{inlier_count}/{pair_count} pairs fit, but a fifth point and at least "
+                "70% consistent inliers are needed."
                 if pair_count == 4
-                else f"{inlier_count}/{pair_count} pairs fit; adjust or add points."
+                else f"{inlier_count}/{pair_count} pairs fit; check the pitch side, perspective, or add points."
             )
         ),
         "pair_count": pair_count,
@@ -512,6 +534,16 @@ async def validate_pitch_calibration(
             if inliers is not None
             else [False] * pair_count
         ),
+        "click_ids": request.click_ids or [],
+        "request_seq": request_seq,
+        "reflected": (
+            homography is not None
+            and not homography_orientation_is_valid(
+                homography,
+                np.asarray(image_points, dtype=np.float64),
+            )
+        ),
+        "reprojection_error_m": reprojection_error,
         "homography": homography.tolist() if reliable else None,
     }
 
@@ -555,3 +587,8 @@ async def serve_favicon():
 @app.get("/styles.css", include_in_schema=False)
 async def serve_stylesheet():
     return FileResponse(path=str(STYLESHEET_PATH), media_type="text/css")
+
+
+@app.get("/calibration.js", include_in_schema=False)
+async def serve_calibration_script():
+    return FileResponse(path=str(CALIBRATION_SCRIPT_PATH), media_type="text/javascript")
